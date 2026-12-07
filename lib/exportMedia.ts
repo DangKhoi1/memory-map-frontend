@@ -1,0 +1,388 @@
+import { isStandalonePlace, type MemoryPhoto } from "./db";
+import { calculateTotalDistanceKm, isNearHome } from "./tripAutomation";
+
+function loadImage(src: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error("Không tải được ảnh"));
+    img.src = src;
+  });
+}
+
+function drawFittedText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  y: number,
+  maxWidth: number
+) {
+  if (ctx.measureText(text).width <= maxWidth) {
+    ctx.fillText(text, x, y);
+    return;
+  }
+  let clipped = text;
+  while (clipped.length > 1 && ctx.measureText(`${clipped}…`).width > maxWidth) {
+    clipped = clipped.slice(0, -1);
+  }
+  ctx.fillText(`${clipped}…`, x, y);
+}
+
+function drawRoundedRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number
+) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+export interface SummaryStats {
+  provinceCount: number;
+  provincesList: Array<{ provinceNew: string; provinceOld: string | null }>;
+  totalDistanceKm: number;
+  stopCount: number;
+  photoCount: number;
+}
+
+export function computeSummaryStats(photos: MemoryPhoto[]): SummaryStats {
+  const active = photos.filter((p) => !p.isDuplicate);
+  const provMap = new Map<string, string | null>();
+
+  for (const p of active) {
+    if (p.provinceNew && p.provinceNew !== "Ngoài Việt Nam") {
+      if (!provMap.has(p.provinceNew)) {
+        provMap.set(p.provinceNew, p.provinceOld ?? null);
+      }
+    }
+  }
+
+  const located = active.filter((p) => p.latitude !== null && p.longitude !== null);
+
+  return {
+    provinceCount: provMap.size,
+    provincesList: Array.from(provMap.entries()).map(([provinceNew, provinceOld]) => ({
+      provinceNew,
+      provinceOld,
+    })),
+    totalDistanceKm: calculateTotalDistanceKm(active),
+    stopCount: located.length,
+    photoCount: photos.length,
+  };
+}
+
+export async function exportSummaryCardPng(params: {
+  tripTitle: string;
+  photos: MemoryPhoto[];
+  homeLat: number | null;
+  homeLng: number | null;
+  privacyBlurEnabled: boolean;
+  blurRadiusKm: number;
+}): Promise<void> {
+  const { tripTitle, photos, homeLat, homeLng, privacyBlurEnabled, blurRadiusKm } = params;
+  const stats = computeSummaryStats(photos);
+
+  const canvas = document.createElement("canvas");
+  canvas.width = 1080;
+  canvas.height = 1350;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Trình duyệt không hỗ trợ Canvas 2D.");
+
+  // Nền giấy ấm
+  ctx.fillStyle = "#faf7f2";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // Khung viền tinh tế
+  ctx.strokeStyle = "#e7e0d4";
+  ctx.lineWidth = 3;
+  drawRoundedRect(ctx, 40, 40, 1000, 1270, 28);
+  ctx.stroke();
+
+  // Tiêu đề hành trình
+  ctx.fillStyle = "#1c1917";
+  ctx.font = "700 48px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
+  ctx.fillText(tripTitle.slice(0, 32), 84, 132);
+
+  ctx.fillStyle = "#57534e";
+  ctx.font = "500 24px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
+  ctx.fillText("Bản đồ Ký ức Cá nhân · Tổng kết hành trình", 84, 176);
+
+  // 3 ô chỉ số
+  const metricCards = [
+    { label: "Tỉnh đã đi", value: String(stats.provinceCount) },
+    { label: "Quãng đường", value: `${stats.totalDistanceKm} km` },
+    { label: "Điểm kỷ niệm", value: String(stats.stopCount) },
+  ];
+
+  metricCards.forEach((m, i) => {
+    const x = 84 + i * 312;
+    const y = 220;
+    ctx.fillStyle = "#f2ece1";
+    drawRoundedRect(ctx, x, y, 288, 136, 18);
+    ctx.fill();
+
+    ctx.fillStyle = "#78716c";
+    ctx.font = "500 22px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
+    ctx.fillText(m.label, x + 24, y + 48);
+
+    ctx.fillStyle = i === 0 ? "#1b4332" : "#1c1917";
+    ctx.font = "700 44px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
+    ctx.fillText(m.value, x + 24, y + 106);
+  });
+
+  // Khung bản đồ tuyến đường
+  const mapX = 84;
+  const mapY = 396;
+  const mapW = 912;
+  const mapH = 480;
+  ctx.fillStyle = "#efe8dc";
+  drawRoundedRect(ctx, mapX, mapY, mapW, mapH, 22);
+  ctx.fill();
+
+  const geo = photos.filter(
+    (p): p is MemoryPhoto & { latitude: number; longitude: number } =>
+      p.latitude !== null &&
+      p.longitude !== null &&
+      !p.isDuplicate &&
+      !isStandalonePlace(p) &&
+      !(privacyBlurEnabled && isNearHome(p.latitude, p.longitude, homeLat, homeLng, blurRadiusKm))
+  );
+
+  if (geo.length > 0) {
+    const lats = geo.map((g) => g.latitude);
+    const lngs = geo.map((g) => g.longitude);
+    const minLat = Math.min(...lats);
+    const maxLat = Math.max(...lats);
+    const minLng = Math.min(...lngs);
+    const maxLng = Math.max(...lngs);
+    const padLat = Math.max(0.02, (maxLat - minLat) * 0.18);
+    const padLng = Math.max(0.02, (maxLng - minLng) * 0.18);
+
+    const project = (lat: number, lng: number) => {
+      const nx = (lng - (minLng - padLng)) / (maxLng - minLng + padLng * 2);
+      const ny = 1 - (lat - (minLat - padLat)) / (maxLat - minLat + padLat * 2);
+      return {
+        x: mapX + 48 + nx * (mapW - 96),
+        y: mapY + 48 + ny * (mapH - 96),
+      };
+    };
+
+    const points = geo.map((g) => project(g.latitude, g.longitude));
+
+    // Vẽ đường nối nét liền mảnh
+    ctx.strokeStyle = "#b45309";
+    ctx.lineWidth = 4;
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    points.forEach((pt, idx) => {
+      if (idx === 0) ctx.moveTo(pt.x, pt.y);
+      else ctx.lineTo(pt.x, pt.y);
+    });
+    ctx.stroke();
+
+    // Vẽ các điểm dừng
+    points.forEach((pt, idx) => {
+      ctx.fillStyle = idx === 0 || idx === points.length - 1 ? "#b45309" : "#1b4332";
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, 11, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    });
+  } else {
+    ctx.fillStyle = "#78716c";
+    ctx.font = "500 24px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
+    ctx.fillText("Chưa có tọa độ ngoài vùng nhà để vẽ tuyến đường", mapX + 170, mapY + 245);
+  }
+
+  // Danh sách các tỉnh đã đi
+  ctx.fillStyle = "#1c1917";
+  ctx.font = "700 28px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
+  ctx.fillText("Các tỉnh thành đã ghé qua", 84, 940);
+
+  const visibleProvinces = stats.provincesList.slice(0, 6);
+  visibleProvinces.forEach((p, idx) => {
+    const col = idx % 2;
+    const row = Math.floor(idx / 2);
+    const x = 84 + col * 468;
+    const y = 980 + row * 82;
+
+    ctx.fillStyle = "#ffffff";
+    drawRoundedRect(ctx, x, y, 444, 68, 14);
+    ctx.fill();
+    ctx.strokeStyle = "#e7e0d4";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    ctx.fillStyle = "#1b4332";
+    ctx.font = "700 22px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
+    drawFittedText(ctx, p.provinceNew, x + 20, y + 30, 404);
+
+    if (p.provinceOld) {
+      ctx.fillStyle = "#78716c";
+      ctx.font = "400 17px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
+      drawFittedText(ctx, `Trước sáp nhập: ${p.provinceOld}`, x + 20, y + 54, 404);
+    }
+  });
+
+  // Footer
+  ctx.fillStyle = "#78716c";
+  ctx.font = "500 20px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
+  ctx.fillText("Tạo trên máy cá nhân · Bảo vệ vị trí riêng tư", 84, 1268);
+
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+  if (!blob) throw new Error("Không tạo được file PNG.");
+
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `tong-ket-hanh-trinh.png`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+export async function exportStoryVideo9x16(params: {
+  tripTitle: string;
+  photos: MemoryPhoto[];
+  onProgress: (percent: number) => void;
+}): Promise<{ blob: Blob; extension: string }> {
+  const { tripTitle, photos, onProgress } = params;
+
+  if (typeof MediaRecorder === "undefined") {
+    throw new Error("Trình duyệt này chưa hỗ trợ ghi video MediaRecorder.");
+  }
+
+  const slides = photos.filter((p) => !p.isDuplicate && (p.storyUrl || p.thumbnailUrl)).slice(0, 15);
+  if (slides.length === 0) {
+    throw new Error("Cần ít nhất 1 ảnh có thể xem trước để xuất video.");
+  }
+
+  const canvas = document.createElement("canvas");
+  canvas.width = 720;
+  canvas.height = 1280;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Không khởi tạo được Canvas 2D.");
+
+  const mimeCandidates = [
+    "video/mp4;codecs=avc1",
+    "video/mp4",
+    "video/webm;codecs=vp9",
+    "video/webm",
+  ];
+  const mimeType = mimeCandidates.find((m) => MediaRecorder.isTypeSupported(m)) ?? "video/webm";
+  const extension = mimeType.includes("mp4") ? "mp4" : "webm";
+
+  const stream = canvas.captureStream(30);
+  const recorder = new MediaRecorder(stream, {
+    mimeType,
+    videoBitsPerSecond: 3_000_000,
+  });
+
+  const chunks: BlobPart[] = [];
+  recorder.ondataavailable = (e) => {
+    if (e.data.size > 0) chunks.push(e.data);
+  };
+
+  const loadedImages = await Promise.all(
+    slides.map(async (s) => {
+      const src = s.storyUrl ?? s.thumbnailUrl!;
+      try {
+        return await loadImage(src);
+      } catch {
+        return null;
+      }
+    })
+  );
+
+  const FPS = 30;
+  const SECONDS_PER_SLIDE = 2.4;
+  const FRAMES_PER_SLIDE = Math.round(FPS * SECONDS_PER_SLIDE);
+  const TOTAL_FRAMES = slides.length * FRAMES_PER_SLIDE;
+
+  const stopped = new Promise<Blob>((resolve) => {
+    recorder.onstop = () => {
+      resolve(new Blob(chunks, { type: mimeType }));
+    };
+  });
+
+  recorder.start(250);
+
+  for (let frame = 0; frame < TOTAL_FRAMES; frame++) {
+    const slideIdx = Math.floor(frame / FRAMES_PER_SLIDE);
+    const localProgress = (frame % FRAMES_PER_SLIDE) / FRAMES_PER_SLIDE;
+    const slide = slides[slideIdx];
+    const img = loadedImages[slideIdx];
+
+    // Nền tối ấm kiểu rạp chiếu
+    ctx.fillStyle = "#141311";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    if (img) {
+      const zoom = 1 + localProgress * 0.06;
+      const imgRatio = img.width / img.height;
+      const boxRatio = 720 / 920;
+      let drawW = 720 * zoom;
+      let drawH = (720 / imgRatio) * zoom;
+      if (imgRatio < boxRatio) {
+        drawH = 920 * zoom;
+        drawW = drawH * imgRatio;
+      }
+      const dx = (720 - drawW) / 2;
+      const dy = 140 + (920 - drawH) / 2;
+
+      ctx.save();
+      drawRoundedRect(ctx, 28, 140, 664, 920, 28);
+      ctx.clip();
+      ctx.drawImage(img, dx, dy, drawW, drawH);
+      ctx.restore();
+    }
+
+    // Thanh tiến trình ở trên
+    ctx.fillStyle = "rgba(255,255,255,0.2)";
+    drawRoundedRect(ctx, 28, 46, 664, 6, 3);
+    ctx.fill();
+    ctx.fillStyle = "#f59e0b";
+    drawRoundedRect(ctx, 28, 46, 664 * ((frame + 1) / TOTAL_FRAMES), 6, 3);
+    ctx.fill();
+
+    // Tiêu đề & Tỉnh thành
+    ctx.fillStyle = "#faf7f2";
+    ctx.font = "700 28px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
+    ctx.fillText(tripTitle.slice(0, 34), 32, 102);
+
+    // Phần chú thích phía dưới
+    const provLabel = slide.provinceNew
+      ? `${slide.provinceNew}${slide.provinceOld ? ` (${slide.provinceOld})` : ""}`
+      : slide.dayKey;
+
+    ctx.fillStyle = "#f59e0b";
+    ctx.font = "600 22px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
+    ctx.fillText(provLabel.slice(0, 44), 32, 1120);
+
+    ctx.fillStyle = "#faf7f2";
+    ctx.font = "600 26px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
+    const captionText = (slide.caption?.trim() || slide.fileName).slice(0, 42);
+    ctx.fillText(captionText, 32, 1164);
+
+    ctx.fillStyle = "#a8a29e";
+    ctx.font = "500 20px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
+    ctx.fillText(`${slide.capturedAtLabel} · Điểm ${slideIdx + 1}/${slides.length}`, 32, 1206);
+
+    onProgress(Math.round(((frame + 1) / TOTAL_FRAMES) * 100));
+    await new Promise((r) => setTimeout(r, 1000 / FPS));
+  }
+
+  recorder.stop();
+  const blob = await stopped;
+  return { blob, extension };
+}

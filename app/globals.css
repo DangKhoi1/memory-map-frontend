@@ -1,0 +1,144 @@
+/* hallmark: memory-map */
+@import "tailwindcss";
+
+:root {
+  --paper-bg: #faf7f2;
+  --paper-card: #ffffff;
+  --paper-glass: rgba(255, 255, 255, 0.94);
+  --paper-muted: #f2ece1;
+  --map-canvas: #eae5dc;
+  --cinema-surface: #1c1917;
+  --cinema-toast: rgba(28, 25, 23, 0.92);
+  --scrim-dark: rgba(20, 19, 17, 0.84);
+  --ink-primary: #1c1917;
+  --ink-secondary: #57534e;
+  --ink-muted: #78716c;
+  --on-accent: #faf7f2;
+  --line-soft: #e7e0d4;
+  --accent-pine: #1b4332;
+  --accent-amber: #b45309;
+  --accent-amber-bg: #fef3c7;
+  --accent-pine-bg: #d8f3dc;
+  --danger: #b91c1c;
+  --danger-bg: #fee2e2;
+  --marker-shadow: 0 4px 12px rgba(28, 25, 23, 0.28);
+  --marker-active-shadow: 0 0 0 4px rgba(180, 83, 9, 0.25), 0 6px 16px rgba(28, 25, 23, 0.35);
+}
+
+@theme inline {
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper-bg: #141311;
+    --paper-card: #1e1c19;
+    --paper-glass: rgba(30, 28, 25, 0.94);
+    --paper-muted: #26231f;
+    --map-canvas: #1c1a17;
+    --cinema-surface: #181614;
+    --cinema-toast: rgba(24, 22, 20, 0.94);
+    --scrim-dark: rgba(12, 11, 10, 0.88);
+    --ink-primary: #f5f2eb;
+    --ink-secondary: #c4bdb2;
+    --ink-muted: #938b80;
+    --line-soft: #312d27;
+    --accent-pine: #52b788;
+    --accent-amber: #f59e0b;
+    --accent-amber-bg: rgba(245, 158, 11, 0.16);
+    --accent-pine-bg: rgba(82, 183, 136, 0.16);
+    --danger: #f87171;
+    --danger-bg: rgba(248, 113, 113, 0.16);
+  }
+}
+
+::selection {
+  background-color: var(--accent-pine);
+  color: var(--on-accent);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent-pine);
+  outline-offset: 2px;
+}
+
+button:not(:disabled):active {
+  transform: translateY(0.5px);
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow-x: clip;
+  background-color: var(--paper-bg);
+  color: var(--ink-primary);
+  font-family: var(--font-sans);
+  caret-color: var(--accent-pine);
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--line-soft);
+  border-radius: 9999px;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.memory-marker {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 9999px;
+  border: 2.5px solid var(--on-accent);
+  background-color: var(--accent-pine);
+  color: var(--on-accent);
+  font-size: 12px;
+  font-weight: 700;
+  box-shadow: var(--marker-shadow);
+  cursor: pointer;
+  overflow: hidden;
+  padding: 0;
+  transition: transform 150ms ease, border-color 150ms ease;
+}
+
+.memory-marker:hover {
+  transform: scale(1.12);
+}
+
+.memory-marker.is-active {
+  width: 48px;
+  height: 48px;
+  border-color: var(--accent-amber);
+  box-shadow: var(--marker-active-shadow);
+  z-index: 20;
+}
+
+.memory-marker img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
