@@ -7,6 +7,7 @@ import {
   AlertCircle,
   Calendar,
   Compass,
+  Film,
   MapPin,
   Plus,
   RotateCcw,
@@ -25,6 +26,7 @@ import {
 } from "@/lib/db";
 import { createSampleDalatTrip } from "@/lib/sampleTrip";
 import { ThemeToggle } from "./ThemeToggle";
+import { TripWizardModal } from "./TripWizardModal";
 
 interface TripCardData {
   trip: TripRecord;
@@ -41,10 +43,26 @@ export function TripsLibrary() {
   const [isLoaded, setIsLoaded] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const [wizardOpen, setWizardOpen] = useState(false);
+  const [showIosInstallTip, setShowIosInstallTip] = useState(false);
   const [pendingDeleteTrip, setPendingDeleteTrip] = useState<{ id: string; title: string } | null>(
     null
   );
   const [deletingTrip, setDeletingTrip] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const ua = window.navigator.userAgent;
+    const isIos = /iPhone|iPad|iPod/i.test(ua);
+    const isStandalone =
+      window.matchMedia("(display-mode: standalone)").matches ||
+      ("standalone" in window.navigator &&
+        (window.navigator as Navigator & { standalone?: boolean }).standalone === true);
+    const dismissed = window.localStorage.getItem("memory-map-ios-tip-dismissed") === "1";
+    if (isIos && !isStandalone && !dismissed) {
+      setShowIosInstallTip(true);
+    }
+  }, []);
 
   const loadTrips = useCallback(async () => {
     setLoadError(null);
@@ -149,22 +167,30 @@ export function TripsLibrary() {
 
   return (
     <div className="min-h-dvh bg-[var(--paper-bg)] text-[var(--ink-primary)]">
-      <header className="border-b border-[var(--line-soft)] bg-[var(--paper-card)] px-4 py-3.5 sm:px-6">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--accent-pine)] text-[var(--on-accent)]">
+      <header className="border-b border-[var(--line-soft)] bg-[var(--paper-card)] px-4 py-3 sm:px-6 sm:py-3.5">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2.5">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-pine)] text-[var(--on-accent)]">
               <Compass className="h-5 w-5" />
             </div>
-            <div>
-              <h1 className="text-base font-bold leading-tight">Thư viện hành trình</h1>
-              <p className="text-xs text-[var(--ink-muted)]">
+            <div className="min-w-0">
+              <h1 className="truncate text-base font-bold leading-tight">Thư viện hành trình</h1>
+              <p className="hidden truncate text-xs text-[var(--ink-muted)] sm:block">
                 Mỗi chuyến đi lưu riêng trên máy của bạn
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
             <ThemeToggle />
+            <Link
+              href="/story"
+              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-[var(--line-soft)] bg-[var(--paper-bg)] px-2.5 text-xs font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--paper-muted)]"
+              title="Mục kể chuyện hành trình"
+            >
+              <Film className="h-3.5 w-3.5 text-[var(--accent-amber)]" />
+              <span className="hidden sm:inline">Kể chuyện</span>
+            </Link>
             <Link
               href="/settings"
               className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--line-soft)] bg-[var(--paper-bg)] text-[var(--ink-primary)] transition-colors hover:bg-[var(--paper-muted)]"
@@ -177,10 +203,11 @@ export function TripsLibrary() {
               type="button"
               disabled={creating}
               onClick={() => void handleCreateSampleTrip()}
-              className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border border-[var(--line-soft)] bg-[var(--paper-bg)] px-3 py-1.5 text-xs font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--paper-muted)] disabled:opacity-50"
+              className="inline-flex h-8 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border border-[var(--line-soft)] bg-[var(--paper-bg)] px-2.5 text-xs font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--paper-muted)] disabled:opacity-50 sm:px-3"
             >
               <Sparkles className="h-3.5 w-3.5 text-[var(--accent-amber)]" />
-              Thêm chuyến Đà Lạt mẫu
+              <span className="sm:hidden">Mẫu Đà Lạt</span>
+              <span className="hidden sm:inline">Thêm chuyến Đà Lạt mẫu</span>
             </button>
           </div>
         </div>
@@ -213,6 +240,26 @@ export function TripsLibrary() {
           </div>
         ) : (
           <div className="space-y-5">
+            {showIosInstallTip && (
+              <div className="flex items-center justify-between gap-3 rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] px-4 py-3 text-xs">
+                <p className="text-[var(--ink-secondary)]">
+                  Trên iPhone, bấm nút <strong>Chia sẻ</strong> rồi chọn{" "}
+                  <strong>Thêm vào MH chính</strong> để mở Bản đồ Ký ức như app và xem lại khi mất
+                  mạng.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowIosInstallTip(false);
+                    window.localStorage.setItem("memory-map-ios-tip-dismissed", "1");
+                  }}
+                  className="shrink-0 cursor-pointer rounded-lg border border-[var(--line-soft)] px-2.5 py-1 font-semibold text-[var(--ink-muted)] hover:bg-[var(--paper-muted)]"
+                >
+                  Đã hiểu
+                </button>
+              </div>
+            )}
+
             {cards.length === 0 && (
               <section className="rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] p-5 sm:p-6">
                 <h2 className="text-sm font-bold text-[var(--ink-primary)]">
@@ -230,7 +277,7 @@ export function TripsLibrary() {
               <button
                 type="button"
                 disabled={creating}
-                onClick={() => void handleCreateNewTrip()}
+                onClick={() => setWizardOpen(true)}
                 className="flex min-h-[220px] cursor-pointer flex-col items-center justify-center gap-2.5 rounded-2xl border-2 border-dashed border-[var(--line-soft)] bg-[var(--paper-card)] p-6 text-center transition-colors hover:border-[var(--accent-pine)] hover:bg-[var(--paper-muted)] disabled:opacity-60"
               >
                 <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[var(--accent-pine-bg)] text-[var(--accent-pine)]">
@@ -339,6 +386,15 @@ export function TripsLibrary() {
             </div>
           </div>
         </div>
+      )}
+      {wizardOpen && (
+        <TripWizardModal
+          onClose={() => setWizardOpen(false)}
+          onCreated={(tripId) => {
+            setWizardOpen(false);
+            router.push(`/trips/${tripId}`);
+          }}
+        />
       )}
     </div>
   );

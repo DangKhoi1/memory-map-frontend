@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import {
   Download,
+  Eye,
   Film,
   Image as ImageIcon,
   ShieldCheck,
@@ -21,6 +22,10 @@ import {
   exportStoryVideo9x16,
   exportSummaryCardPng,
 } from "@/lib/exportMedia";
+import {
+  prepareShareablePhotos,
+  supabaseShareProviderPlaceholder,
+} from "@/lib/shareStorage";
 
 interface ShareExportPanelProps {
   tripId: string;
@@ -45,6 +50,7 @@ export function ShareExportPanel({
   const [isExportingVideo, setIsExportingVideo] = useState(false);
   const [videoProgress, setVideoProgress] = useState(0);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [previewOpen, setPreviewOpen] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const restoreInputRef = useRef<HTMLInputElement>(null);
@@ -250,6 +256,16 @@ export function ShareExportPanel({
             </button>
           </div>
 
+          <button
+            type="button"
+            disabled={photos.length === 0}
+            onClick={() => setPreviewOpen(true)}
+            className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-[var(--line-soft)] bg-[var(--paper-bg)] px-4 py-2.5 text-xs font-semibold text-[var(--ink-primary)] transition hover:bg-[var(--paper-muted)] disabled:opacity-50"
+          >
+            <Eye className="h-4 w-4 text-[var(--accent-pine)]" />
+            Xem trước bản chia sẻ (đã lọc EXIF &amp; quanh nhà)
+          </button>
+
           {isExportingVideo && (
             <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--paper-muted)]">
               <div
@@ -303,6 +319,77 @@ export function ShareExportPanel({
           )}
         </div>
       </div>
+
+      {previewOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="share-preview-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--scrim-dark)] p-4 backdrop-blur-xs"
+          onClick={() => setPreviewOpen(false)}
+        >
+          <div
+            className="flex max-h-[85vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] text-[var(--ink-primary)] shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-[var(--line-soft)] px-4 py-3">
+              <div>
+                <h3 id="share-preview-title" className="text-sm font-bold">
+                  Xem trước như người nhận sẽ thấy
+                </h3>
+                <p className="text-[11px] text-[var(--ink-muted)]">
+                  Đã xóa sạch EXIF •{" "}
+                  {settings.privacyBlurEnabled
+                    ? `Đang ẩn tọa độ trong bán kính ${settings.blurRadiusKm} km quanh nhà`
+                    : "Đang hiển thị toàn bộ tọa độ"}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewOpen(false)}
+                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-[var(--ink-muted)] hover:bg-[var(--paper-muted)]"
+                aria-label="Đóng xem trước"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 space-y-2.5 overflow-y-auto p-4">
+              {prepareShareablePhotos(photos, settings).map((item) => (
+                <div
+                  key={item.id}
+                  className="flex items-center gap-3 rounded-xl border border-[var(--line-soft)] bg-[var(--paper-bg)] p-2.5"
+                >
+                  {item.imageDataUrl && (
+                    <img
+                      src={item.imageDataUrl}
+                      alt={item.placeName || item.dayKey}
+                      className="h-12 w-12 shrink-0 rounded-lg object-cover"
+                    />
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-xs font-semibold">
+                      {item.placeName || item.caption || "Điểm dừng"}
+                    </div>
+                    <div className="mt-0.5 text-[11px] text-[var(--ink-muted)] tabular-nums">
+                      {item.dayKey} •{" "}
+                      {item.latitude !== null && item.longitude !== null
+                        ? `${item.latitude.toFixed(3)}, ${item.longitude.toFixed(3)}`
+                        : "Đã ẩn tọa độ chính xác"}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="border-t border-[var(--line-soft)] bg-[var(--paper-muted)] px-4 py-3 text-[11px] text-[var(--ink-secondary)]">
+              {supabaseShareProviderPlaceholder.isConfigured()
+                ? "Sẵn sàng xuất bản lên Supabase Storage."
+                : "Lưu ý: Tính năng tạo link công khai trực tuyến cần cấu hình Supabase (xem BACKLOG.md)."}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

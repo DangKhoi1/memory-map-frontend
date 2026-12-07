@@ -75,11 +75,15 @@ export function StoryPlayer({
     <div
       className={
         variant === "page"
-          ? "flex w-full flex-1 items-center justify-center p-0 sm:p-4"
-          : "fixed inset-0 z-50 flex items-center justify-center bg-[var(--scrim-dark)] p-0 backdrop-blur-sm sm:p-4"
+          ? "flex min-h-0 w-full flex-1 items-center justify-center p-3 sm:p-4"
+          : "fixed inset-0 z-50 flex items-center justify-center bg-[var(--scrim-dark)] p-3 backdrop-blur-sm sm:p-4"
       }
     >
-      <div className="relative flex h-dvh w-full flex-col overflow-hidden bg-[var(--cinema-surface)] text-[var(--on-accent)] shadow-2xl sm:h-full sm:max-h-[820px] sm:max-w-[440px] sm:rounded-3xl">
+      <div
+        className={`relative flex w-full max-w-[380px] flex-col overflow-hidden rounded-3xl border border-white/15 bg-[var(--cinema-surface)] text-[var(--on-accent)] shadow-2xl sm:max-h-[760px] sm:max-w-[400px] ${
+          variant === "page" ? "h-full min-h-0 max-h-[680px]" : "h-full max-h-[760px]"
+        }`}
+      >
         {/* Thanh tiến độ các điểm dừng */}
         <div className="flex gap-1 px-4 pt-4">
           {slides.map((s, idx) => (
@@ -128,8 +132,8 @@ export function StoryPlayer({
           </div>
         </div>
 
-        {/* Ảnh chính: min-h-0 bắt buộc để ảnh co gọn vừa khung trên màn hình laptop thấp */}
-        <div className="relative mx-4 min-h-0 flex-1 overflow-hidden rounded-2xl bg-[var(--map-canvas)]">
+        {/* Ảnh chính: co gọn nhẹ để chừa không gian cho chú thích và nút điều khiển */}
+        <div className="relative mx-3.5 min-h-0 flex-1 overflow-hidden rounded-2xl bg-[var(--map-canvas)]">
           {current.storyUrl || current.thumbnailUrl ? (
             <img
               src={current.storyUrl ?? current.thumbnailUrl!}
@@ -151,7 +155,7 @@ export function StoryPlayer({
         </div>
 
         {/* Chú thích & Điều hướng */}
-        <div className="flex shrink-0 flex-col gap-3 p-4">
+        <div className="flex shrink-0 flex-col gap-3 px-3.5 pt-3 pb-4 sm:px-4">
           <div className="min-w-0">
             <p className="line-clamp-2 text-base font-semibold leading-snug text-[var(--on-accent)]">
               {current.caption?.trim() || current.fileName}
@@ -162,12 +166,12 @@ export function StoryPlayer({
             </p>
           </div>
 
-          <div className="flex items-center justify-between gap-2 pt-1">
+          <div className="flex items-center justify-between gap-2.5 pt-1">
             <button
               type="button"
               disabled={currentIndex === 0}
               onClick={() => onChangeIndex(Math.max(0, currentIndex - 1))}
-              className="inline-flex cursor-pointer items-center gap-1 rounded-xl bg-white/10 px-3 py-2 text-xs font-medium text-white transition hover:bg-white/20 disabled:opacity-35"
+              className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-white/12 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-white/20 disabled:opacity-35"
             >
               <ChevronLeft className="h-4 w-4" />
               Trước
@@ -176,7 +180,7 @@ export function StoryPlayer({
             <button
               type="button"
               onClick={() => setIsPlaying((p) => !p)}
-              className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-amber-600 px-5 py-2 text-xs font-semibold text-white transition hover:bg-amber-500"
+              className="inline-flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl bg-amber-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-amber-500"
             >
               {isPlaying ? (
                 <>
@@ -195,7 +199,7 @@ export function StoryPlayer({
               type="button"
               disabled={currentIndex === slides.length - 1}
               onClick={() => onChangeIndex(Math.min(slides.length - 1, currentIndex + 1))}
-              className="inline-flex cursor-pointer items-center gap-1 rounded-xl bg-white/10 px-3 py-2 text-xs font-medium text-white transition hover:bg-white/20 disabled:opacity-35"
+              className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-white/12 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-white/20 disabled:opacity-35"
             >
               Sau
               <ChevronRight className="h-4 w-4" />

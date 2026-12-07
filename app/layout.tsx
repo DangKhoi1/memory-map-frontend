@@ -1,10 +1,16 @@
 import type { Metadata } from "next";
+import { PwaRegister } from "@/components/PwaRegister";
 import "./globals.css";
 
 export const metadata: Metadata = {
   title: "Bản đồ Ký ức Cá nhân",
   description:
     "Ứng dụng biến ảnh trong điện thoại thành hành trình bản đồ theo ngày và mục, kể chuyện được và xuất video dọc 9:16.",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "default",
+    title: "Bản đồ Ký ức",
+  },
 };
 
 const THEME_INIT_SCRIPT = `
@@ -26,7 +32,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
-      <body className="min-h-full flex flex-col">{children}</body>
+      <body className="min-h-full flex flex-col">
+        <PwaRegister />
+        {children}
+      </body>
     </html>
   );
 }

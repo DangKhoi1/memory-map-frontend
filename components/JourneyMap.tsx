@@ -11,6 +11,7 @@ import {
   type MemoryPhoto,
   type PlaceCategory,
 } from "@/lib/db";
+import { TailwindDropdown } from "./TailwindDropdown";
 
 export type MapViewMode = "street" | "satellite";
 
@@ -573,7 +574,7 @@ export function JourneyMap({
       <div ref={containerRef} className="h-full w-full" />
 
       {/* Nút chuyển qua lại giữa Bản đồ bình thường và Bản đồ thực (Vệ tinh) */}
-      <div className="absolute top-4 left-4 z-20 inline-flex items-center gap-1 rounded-xl bg-[var(--paper-glass)] p-1 shadow-md backdrop-blur-md">
+      <div className="absolute top-4 left-4 z-20 inline-flex items-center gap-1 rounded-xl border border-[var(--line-soft)] bg-[var(--paper-glass)] p-1 shadow-md backdrop-blur-[22px]">
         <Layers className="ml-2 h-3.5 w-3.5 text-[var(--ink-muted)]" />
         <button
           type="button"
@@ -620,7 +621,7 @@ export function JourneyMap({
             left: `${cardPos.x}px`,
             top: `${cardPos.y}px`,
           }}
-          className="absolute z-25 w-[calc(100%-24px)] max-w-[320px] overflow-hidden rounded-2xl bg-[var(--paper-glass)] shadow-xl backdrop-blur-md sm:w-[248px]"
+          className="absolute z-25 w-[calc(100%-24px)] max-w-[320px] rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-glass)] shadow-xl backdrop-blur-[22px] sm:w-[248px]"
         >
           <input
             ref={attachPhotoInputRef}
@@ -733,22 +734,16 @@ export function JourneyMap({
               className="w-full rounded-lg border border-[var(--line-soft)] bg-[var(--paper-bg)] px-2 py-1 text-xs font-medium text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:border-[var(--accent-pine)] focus:outline-none"
             />
             <div className="mt-1.5 flex min-w-0 items-center justify-between gap-2 text-[11px] text-[var(--ink-secondary)]">
-              <select
+              <TailwindDropdown
                 id="map-card-category"
-                name="category"
+                compact
+                menuDirection="up"
+                ariaLabel="Phân loại mục"
                 value={activePhoto.category ?? "travel"}
-                onChange={(e) =>
-                  onUpdateCategory(activePhoto.id, e.target.value as PlaceCategory)
-                }
-                aria-label="Phân loại mục"
-                className="shrink-0 cursor-pointer rounded-md border border-[var(--line-soft)] bg-[var(--paper-bg)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--ink-secondary)] focus:outline-none"
-              >
-                {PLACE_CATEGORIES.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.label}
-                  </option>
-                ))}
-              </select>
+                options={PLACE_CATEGORIES.map((c) => ({ value: c.id, label: c.label }))}
+                onChange={(val) => onUpdateCategory(activePhoto.id, val as PlaceCategory)}
+                className="w-[116px] shrink-0"
+              />
               <span className="min-w-0 truncate text-[var(--ink-muted)]">
                 {activePhoto.provinceNew ?? "Đã ghim"}
               </span>

@@ -5,6 +5,8 @@ import { ImagePlus, MapPin, X } from "lucide-react";
 import { formatDateDDMMYY, PLACE_CATEGORIES, type PlaceCategory } from "@/lib/db";
 import { parsePhotoForMemoryMap } from "@/lib/exifReader";
 import { lookupVietnamProvince } from "@/lib/provinces";
+import { TailwindDatePicker } from "./TailwindDatePicker";
+import { TailwindDropdown } from "./TailwindDropdown";
 
 interface NewPlaceModalProps {
   latitude: number;
@@ -110,33 +112,37 @@ export function NewPlaceModal({
         <div className="flex flex-1 flex-col gap-3 overflow-y-auto p-4">
           <div className="grid grid-cols-2 gap-2.5">
             <div>
-              <label className="text-xs font-semibold text-[var(--ink-secondary)]">
+              <label
+                htmlFor="new-place-date"
+                className="text-xs font-semibold text-[var(--ink-secondary)]"
+              >
                 Ngày ({formatDateDDMMYY(parsedDateMs)})
               </label>
-              <input
-                type="date"
-                required
+              <TailwindDatePicker
+                id="new-place-date"
+                ariaLabel="Chọn ngày"
                 value={dateIso}
-                onChange={(e) => setDateIso(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-[var(--line-soft)] bg-[var(--paper-bg)] px-2.5 py-1.5 text-xs font-medium text-[var(--ink-primary)] tabular-nums focus:border-[var(--accent-pine)] focus:outline-none"
+                onChange={setDateIso}
+                className="mt-1 w-full"
               />
             </div>
 
             <div>
-              <label className="text-xs font-semibold text-[var(--ink-secondary)]">
+              <label
+                htmlFor="new-place-category"
+                className="text-xs font-semibold text-[var(--ink-secondary)]"
+              >
                 Loại thẻ
               </label>
-              <select
+              <TailwindDropdown
+                id="new-place-category"
+                ariaLabel="Loại thẻ"
+                align="right"
                 value={category}
-                onChange={(e) => setCategory(e.target.value as PlaceCategory)}
-                className="mt-1 w-full rounded-xl border border-[var(--line-soft)] bg-[var(--paper-bg)] px-2.5 py-1.5 text-xs font-medium text-[var(--ink-primary)] focus:border-[var(--accent-pine)] focus:outline-none"
-              >
-                {PLACE_CATEGORIES.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.label}
-                  </option>
-                ))}
-              </select>
+                options={PLACE_CATEGORIES.map((c) => ({ value: c.id, label: c.label }))}
+                onChange={(val) => setCategory(val as PlaceCategory)}
+                className="mt-1 w-full"
+              />
             </div>
           </div>
 

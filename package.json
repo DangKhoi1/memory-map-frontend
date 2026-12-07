@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test": "npx tsc -p tsconfig.test.json && node --test .test-dist/tests/*.test.js"
   },
   "dependencies": {
     "@vietmap/vietmap-gl-js": "^6.0.1",
@@ -16,7 +17,8 @@
     "maplibre-gl": "^6.20.0",
     "next": "16.5.0",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "swiper": "^14.5.0"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",

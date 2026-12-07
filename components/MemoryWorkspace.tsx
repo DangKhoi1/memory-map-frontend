@@ -53,6 +53,7 @@ import { JourneyMap } from "./JourneyMap";
 import { NewPlaceModal } from "./NewPlaceModal";
 import { ShareExportPanel } from "./ShareExportPanel";
 import { StoryPlayer } from "./StoryPlayer";
+import { TailwindDatePicker } from "./TailwindDatePicker";
 import { ThemeToggle } from "./ThemeToggle";
 
 type PinTarget =
@@ -84,6 +85,8 @@ export function MemoryWorkspace({ tripId }: { tripId: string }) {
   const [isImporting, setIsImporting] = useState(false);
   const [importProgress, setImportProgress] = useState({ done: 0, total: 0 });
   const [onlyMissing, setOnlyMissing] = useState(false);
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
   const [pendingNewPlace, setPendingNewPlace] = useState<{
     lat: number;
     lng: number;
@@ -149,20 +152,30 @@ export function MemoryWorkspace({ tripId }: { tripId: string }) {
     [tripId]
   );
 
+  const dateFilteredPhotos = useMemo(() => {
+    if (!dateFrom && !dateTo) return photos;
+    const fromMs = dateFrom ? new Date(`${dateFrom}T00:00:00`).getTime() : -Infinity;
+    const toMs = dateTo ? new Date(`${dateTo}T23:59:59.999`).getTime() : Infinity;
+    return photos.filter((p) => p.capturedAtMs >= fromMs && p.capturedAtMs <= toMs);
+  }, [photos, dateFrom, dateTo]);
+
   const locatedPhotos = useMemo(
-    () => photos.filter((p) => p.latitude !== null && p.longitude !== null && !p.isDuplicate),
-    [photos]
+    () =>
+      dateFilteredPhotos.filter(
+        (p) => p.latitude !== null && p.longitude !== null && !p.isDuplicate
+      ),
+    [dateFilteredPhotos]
   );
 
   const missingPhotos = useMemo(
-    () => photos.filter((p) => p.latitude === null || p.longitude === null),
-    [photos]
+    () => dateFilteredPhotos.filter((p) => p.latitude === null || p.longitude === null),
+    [dateFilteredPhotos]
   );
 
   const visiblePhotos = useMemo(() => {
     if (onlyMissing) return missingPhotos;
-    return photos.filter((p) => !p.isDuplicate);
-  }, [onlyMissing, missingPhotos, photos]);
+    return dateFilteredPhotos.filter((p) => !p.isDuplicate);
+  }, [onlyMissing, missingPhotos, dateFilteredPhotos]);
 
   const hierarchy = useMemo(() => {
     const dayMap = new Map<
@@ -218,6 +231,15 @@ export function MemoryWorkspace({ tripId }: { tripId: string }) {
     const idx = locatedPhotos.findIndex((p) => p.id === activePhotoId);
     return idx >= 0 ? idx : 0;
   }, [locatedPhotos, activePhotoId]);
+
+  const provinceCount = useMemo(() => {
+    const set = new Set(
+      locatedPhotos
+        .map((p) => p.provinceNew)
+        .filter((name): name is string => Boolean(name && name !== "Ngoài Việt Nam"))
+    );
+    return set.size;
+  }, [locatedPhotos]);
 
   useEffect(() => {
     if (!isPlaying || locatedPhotos.length === 0) return;
@@ -594,6 +616,43 @@ export function MemoryWorkspace({ tripId }: { tripId: string }) {
                 </button>
               </div>
 
+              <div className="flex items-center gap-1.5 text-[11px]">
+                <TailwindDatePicker
+                  id="filter-date-from"
+                  compact
+                  allowClear
+                  ariaLabel="Lọc từ ngày"
+                  placeholder="Từ ngày"
+                  value={dateFrom}
+                  onChange={setDateFrom}
+                  className="flex-1"
+                />
+                <span className="shrink-0 text-[var(--ink-muted)]">–</span>
+                <TailwindDatePicker
+                  id="filter-date-to"
+                  compact
+                  allowClear
+                  align="right"
+                  ariaLabel="Lọc đến ngày"
+                  placeholder="Đến ngày"
+                  value={dateTo}
+                  onChange={setDateTo}
+                  className="flex-1"
+                />
+                {(dateFrom || dateTo) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDateFrom("");
+                      setDateTo("");
+                    }}
+                    className="h-8 shrink-0 cursor-pointer rounded-lg border border-[var(--line-soft)] px-2 font-medium text-[var(--ink-muted)] hover:bg-[var(--paper-muted)]"
+                  >
+                    Xóa
+                  </button>
+                )}
+              </div>
+
               {missingPhotos.length > 0 && (
                 <div className="flex items-center justify-between gap-2 rounded-lg bg-[var(--accent-amber-bg)] px-2.5 py-1.5 text-xs font-medium text-[var(--accent-amber)]">
                   <button
@@ -938,7 +997,7 @@ export function MemoryWorkspace({ tripId }: { tripId: string }) {
         {/* Khu vực Bản đồ */}
         <section className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
           <JourneyMap
-            photos={photos}
+            photos={dateFilteredPhotos}
             activePhotoId={activePhotoId}
             pinTargetLabel={pinTarget?.label ?? null}
             hideDuplicates={true}
@@ -970,11 +1029,29 @@ export function MemoryWorkspace({ tripId }: { tripId: string }) {
             }}
           />
 
+          {locatedPhotos.length > 0 && !pinTarget && (
+            <div className="pointer-events-none absolute top-[58px] left-4 z-20 inline-flex items-center gap-2.5 rounded-full border border-[var(--line-soft)] bg-[var(--paper-glass)] px-3.5 py-1.5 text-xs font-medium text-[var(--ink-primary)] shadow-md backdrop-blur-[22px] tabular-nums">
+              <span>{hierarchy.length} ngày</span>
+              <span className="opacity-35" aria-hidden="true">
+                ·
+              </span>
+              <span>{locatedPhotos.length} điểm</span>
+              {provinceCount > 0 && (
+                <>
+                  <span className="hidden opacity-35 sm:inline" aria-hidden="true">
+                    ·
+                  </span>
+                  <span className="hidden sm:inline">{provinceCount} tỉnh</span>
+                </>
+              )}
+            </div>
+          )}
+
           {pinTarget && (
             <button
               type="button"
               onClick={() => setPinTarget(null)}
-              className="absolute top-14 left-1/2 z-30 -translate-x-1/2 cursor-pointer rounded-full bg-[var(--paper-card)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ink-primary)] shadow-md hover:bg-[var(--paper-muted)]"
+              className="absolute top-14 left-1/2 z-30 -translate-x-1/2 cursor-pointer rounded-full border border-[var(--line-soft)] bg-[var(--paper-glass)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ink-primary)] shadow-md backdrop-blur-[22px] hover:bg-[var(--paper-muted)]"
             >
               Hủy gắn vị trí
             </button>
@@ -987,7 +1064,7 @@ export function MemoryWorkspace({ tripId }: { tripId: string }) {
           )}
 
           {locatedPhotos.length > 0 && (
-            <div className="absolute right-3 bottom-[124px] left-3 z-20 mx-auto flex max-w-2xl items-center gap-3 rounded-2xl bg-[var(--paper-glass)] px-3.5 py-2.5 shadow-lg backdrop-blur-md md:right-4 md:bottom-4 md:left-4 md:px-4 md:py-3">
+            <div className="absolute right-3 bottom-[124px] left-3 z-20 mx-auto flex max-w-2xl items-center gap-3 rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-glass)] px-3.5 py-2.5 shadow-lg backdrop-blur-[22px] md:right-4 md:bottom-4 md:left-4 md:px-4 md:py-3">
               <button
                 type="button"
                 onClick={() => setIsPlaying((prev) => !prev)}
