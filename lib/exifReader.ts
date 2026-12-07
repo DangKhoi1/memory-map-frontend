@@ -78,7 +78,10 @@ function resolveDateInfo(raw: unknown, fallbackMs: number): {
   };
 }
 
-export async function parsePhotoForMemoryMap(file: File): Promise<MemoryPhoto> {
+export async function parsePhotoForMemoryMap(
+  file: File,
+  tripId = "trip-default"
+): Promise<MemoryPhoto> {
   const heic = isHeicFile(file);
   const id = `${file.name}-${file.size}-${file.lastModified}`;
 
@@ -107,6 +110,7 @@ export async function parsePhotoForMemoryMap(file: File): Promise<MemoryPhoto> {
 
     return {
       id,
+      tripId,
       fileName: file.name,
       fileSizeKB: Math.round(file.size / 1024),
       isHeic: heic,
@@ -127,6 +131,7 @@ export async function parsePhotoForMemoryMap(file: File): Promise<MemoryPhoto> {
     const dateInfo = resolveDateInfo(null, file.lastModified);
     return {
       id,
+      tripId,
       fileName: file.name,
       fileSizeKB: Math.round(file.size / 1024),
       isHeic: heic,

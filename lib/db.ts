@@ -36,9 +36,11 @@ export function formatDateTimeDDMMYY(input: number | Date): string {
   return `${formatDateDDMMYY(date)} ${hh}:${min}`;
 }
 
-export function getGroupKey(photo: Pick<MemoryPhoto, "capturedAtMs" | "dayKey" | "groupName">): string {
+export function getGroupKey(
+  photo: Pick<MemoryPhoto, "capturedAtMs" | "dayKey" | "groupName">
+): string {
   const day = formatDateDDMMYY(photo.capturedAtMs) || photo.dayKey;
-  const group = (photo.groupName ?? "Mặc định").trim() || "Mặc định";
+  const group = (photo.groupName ?? "Chuyến đi chính").trim() || "Chuyến đi chính";
   return `${day}::${group}`;
 }
 
@@ -46,8 +48,20 @@ export function isStandalonePlace(photo: MemoryPhoto): boolean {
   return Boolean(photo.isStandalone) || photo.id.startsWith("place-");
 }
 
+export interface TripRecord {
+  id: string;
+  title: string;
+  createdAtMs: number;
+  updatedAtMs: number;
+  homeLat: number | null;
+  homeLng: number | null;
+  privacyBlurEnabled: boolean;
+  blurRadiusKm: number;
+}
+
 export interface MemoryPhoto {
   id: string;
+  tripId: string;
   fileName: string;
   fileSizeKB: number;
   isHeic: boolean;
@@ -65,6 +79,7 @@ export interface MemoryPhoto {
   placeName?: string;
   category?: PlaceCategory;
   isStandalone?: boolean;
+  sortOrder?: number;
   caption?: string;
   chapter?: string;
   provinceNew?: string | null;
@@ -81,8 +96,10 @@ export interface TripSettings {
   blurRadiusKm: number;
 }
 
+export const DEFAULT_TRIP_ID = "trip-default";
+
 export const DEFAULT_TRIP_SETTINGS: TripSettings = {
-  id: "default",
+  id: DEFAULT_TRIP_ID,
   tripTitle: "Hành trình ký ức của mình",
   homeLat: null,
   homeLng: null,
@@ -91,6 +108,7 @@ export const DEFAULT_TRIP_SETTINGS: TripSettings = {
 };
 
 class MemoryMapDatabase extends Dexie {
+  trips!: Table<TripRecord, string>;
   photos!: Table<MemoryPhoto, string>;
   settings!: Table<TripSettings, string>;
 
@@ -103,10 +121,106 @@ class MemoryMapDatabase extends Dexie {
       photos: "id, capturedAtMs, dayKey, locationSource, chapter, provinceNew",
       settings: "id",
     });
+    this.version(3)
+      .stores({
+        trips: "id, updatedAtMs, createdAtMs",
+        photos: "id, tripId, capturedAtMs, dayKey, locationSource, groupName, provinceNew",
+        settings: "id",
+      })
+      .upgrade(async (tx) => {
+        const photosTable = tx.table<MemoryPhoto>("photos");
+        const tripsTable = tx.table<TripRecord>("trips");
+        const settingsTable = tx.table<TripSettings>("settings");
+
+        const existingPhotos = await photosTable.toArray();
+        const legacySettings = await settingsTable.get("default");
+
+        if (existingPhotos.length > 0 || legacySettings) {
+          const now = Date.now();
+          await tripsTable.put({
+            id: DEFAULT_TRIP_ID,
+            title: legacySettings?.tripTitle || "Hành trình ký ức của mình",
+            createdAtMs: now,
+            updatedAtMs: now,
+            homeLat: legacySettings?.homeLat ?? null,
+            homeLng: legacySettings?.homeLng ?? null,
+            privacyBlurEnabled: legacySettings?.privacyBlurEnabled ?? true,
+            blurRadiusKm: legacySettings?.blurRadiusKm ?? 1,
+          });
+
+          const toMigrate = existingPhotos.filter((p) => !p.tripId);
+          if (toMigrate.length > 0) {
+            await photosTable.bulkPut(
+              toMigrate.map((p) => ({ ...p, tripId: DEFAULT_TRIP_ID }))
+            );
+          }
+        }
+      });
   }
 }
 
 export const db = new MemoryMapDatabase();
+
+export async function getAllTrips(): Promise<TripRecord[]> {
+  return db.trips.orderBy("updatedAtMs").reverse().toArray();
+}
+
+export async function getTripById(tripId: string): Promise<TripRecord | undefined> {
+  return db.trips.get(tripId);
+}
+
+export async function createTrip(title: string, customId?: string): Promise<TripRecord> {
+  const now = Date.now();
+  const trip: TripRecord = {
+    id: customId ?? `trip-${now}-${Math.random().toString(36).slice(2, 6)}`,
+    title: title.trim() || "Hành trình mới",
+    createdAtMs: now,
+    updatedAtMs: now,
+    homeLat: null,
+    homeLng: null,
+    privacyBlurEnabled: true,
+    blurRadiusKm: 1,
+  };
+  await db.trips.put(trip);
+  return trip;
+}
+
+export async function updateTripRecord(
+  tripId: string,
+  changes: Partial<TripRecord>
+): Promise<TripRecord | undefined> {
+  await db.trips.update(tripId, { ...changes, updatedAtMs: Date.now() });
+  return db.trips.get(tripId);
+}
+
+export async function deleteTripAndPhotos(tripId: string): Promise<void> {
+  await db.transaction("rw", db.trips, db.photos, async () => {
+    await db.photos.where("tripId").equals(tripId).delete();
+    await db.trips.delete(tripId);
+  });
+}
+
+export async function getPhotosByTripId(tripId: string): Promise<MemoryPhoto[]> {
+  const list = await db.photos.where("tripId").equals(tripId).toArray();
+  return list.sort(
+    (a, b) => (a.sortOrder ?? a.capturedAtMs) - (b.sortOrder ?? b.capturedAtMs)
+  );
+}
+
+export async function swapPhotoOrder(
+  first: MemoryPhoto,
+  second: MemoryPhoto
+): Promise<void> {
+  const firstOrder = first.sortOrder ?? first.capturedAtMs;
+  const secondOrder = second.sortOrder ?? second.capturedAtMs;
+  const normalizedFirst = firstOrder === secondOrder ? firstOrder - 1 : firstOrder;
+  const normalizedSecond = firstOrder === secondOrder ? secondOrder + 1 : secondOrder;
+
+  await db.transaction("rw", db.photos, async () => {
+    await db.photos.update(first.id, { sortOrder: normalizedSecond });
+    await db.photos.update(second.id, { sortOrder: normalizedFirst });
+  });
+}
 
 export async function getAllPhotosSorted(): Promise<MemoryPhoto[]> {
   return db.photos.orderBy("capturedAtMs").toArray();
@@ -141,6 +255,7 @@ export async function assignLocationToPhoto(
 }
 
 export async function assignLocationToDay(
+  tripId: string,
   dayKey: string,
   latitude: number,
   longitude: number,
@@ -148,8 +263,8 @@ export async function assignLocationToDay(
   provinceNew?: string | null,
   provinceOld?: string | null
 ): Promise<number> {
-  const allPhotos = await db.photos.toArray();
-  const dayPhotos = allPhotos.filter(
+  const tripPhotos = await db.photos.where("tripId").equals(tripId).toArray();
+  const dayPhotos = tripPhotos.filter(
     (p) => p.dayKey === dayKey || formatDateDDMMYY(p.capturedAtMs) === dayKey
   );
   const targets = onlyMissing
@@ -174,7 +289,12 @@ export async function deletePhotoById(photoId: string): Promise<void> {
   await db.photos.delete(photoId);
 }
 
+export async function clearTripPhotos(tripId: string): Promise<void> {
+  await db.photos.where("tripId").equals(tripId).delete();
+}
+
 export async function createManualPlace(params: {
+  tripId: string;
   placeName: string;
   groupName: string;
   dateMs?: number;
@@ -189,10 +309,11 @@ export async function createManualPlace(params: {
 }): Promise<MemoryPhoto> {
   const targetDate = params.dateMs ? new Date(params.dateMs) : new Date();
   const ddmm = formatDateDDMMYY(targetDate);
-  const cleanGroup = params.groupName.trim() || "Mặc định";
+  const cleanGroup = params.groupName.trim() || "Mục mới";
 
   const entry: MemoryPhoto = {
     id: `place-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    tripId: params.tripId,
     fileName: params.placeName,
     placeName: params.placeName,
     groupName: cleanGroup,
@@ -220,36 +341,33 @@ export async function createManualPlace(params: {
 }
 
 export async function renameGroupInDay(
+  tripId: string,
   dayDisplay: string,
   oldGroupName: string,
   newGroupName: string
 ): Promise<void> {
   const trimmed = newGroupName.trim();
   if (!trimmed) return;
-  const all = await db.photos.toArray();
+  const all = await db.photos.where("tripId").equals(tripId).toArray();
   const targets = all.filter(
     (p) =>
       (formatDateDDMMYY(p.capturedAtMs) || p.dayKey) === dayDisplay &&
-      (p.groupName?.trim() || "Mặc định") === oldGroupName
+      (p.groupName?.trim() || "Chuyến đi chính") === oldGroupName
   );
   if (targets.length === 0) return;
   await db.photos.bulkPut(targets.map((p) => ({ ...p, groupName: trimmed })));
 }
 
-export async function clearAllPhotos(): Promise<void> {
-  await db.photos.clear();
-}
-
-export async function getTripSettings(): Promise<TripSettings> {
-  const saved = await db.settings.get("default");
-  return saved ?? DEFAULT_TRIP_SETTINGS;
-}
-
-export async function saveTripSettings(partial: Partial<TripSettings>): Promise<TripSettings> {
-  const current = await getTripSettings();
-  const next: TripSettings = { ...current, ...partial, id: "default" };
-  await db.settings.put(next);
-  return next;
+export function tripRecordToSettings(trip?: TripRecord): TripSettings {
+  if (!trip) return DEFAULT_TRIP_SETTINGS;
+  return {
+    id: trip.id,
+    tripTitle: trip.title,
+    homeLat: trip.homeLat,
+    homeLng: trip.homeLng,
+    privacyBlurEnabled: trip.privacyBlurEnabled,
+    blurRadiusKm: trip.blurRadiusKm,
+  };
 }
 
 export interface BackupPayload {
@@ -259,27 +377,37 @@ export interface BackupPayload {
   photos: MemoryPhoto[];
 }
 
-export async function exportBackupPayload(): Promise<BackupPayload> {
-  const [settings, photos] = await Promise.all([getTripSettings(), getAllPhotosSorted()]);
+export async function exportTripBackupPayload(tripId: string): Promise<BackupPayload> {
+  const [trip, photos] = await Promise.all([getTripById(tripId), getPhotosByTripId(tripId)]);
   return {
-    version: 1,
+    version: 2,
     exportedAt: new Date().toISOString(),
-    settings,
+    settings: tripRecordToSettings(trip),
     photos,
   };
 }
 
-export async function importBackupPayload(payload: BackupPayload): Promise<number> {
+export async function importTripBackupPayload(
+  tripId: string,
+  payload: BackupPayload
+): Promise<number> {
   if (!payload || !Array.isArray(payload.photos)) {
     throw new Error("File sao lưu không đúng định dạng.");
   }
-  await db.transaction("rw", db.photos, db.settings, async () => {
-    await db.photos.clear();
+  await db.transaction("rw", db.photos, db.trips, async () => {
+    await db.photos.where("tripId").equals(tripId).delete();
     if (payload.photos.length > 0) {
-      await db.photos.bulkPut(payload.photos);
+      await db.photos.bulkPut(payload.photos.map((p) => ({ ...p, tripId })));
     }
     if (payload.settings) {
-      await db.settings.put({ ...DEFAULT_TRIP_SETTINGS, ...payload.settings, id: "default" });
+      await db.trips.update(tripId, {
+        title: payload.settings.tripTitle,
+        homeLat: payload.settings.homeLat,
+        homeLng: payload.settings.homeLng,
+        privacyBlurEnabled: payload.settings.privacyBlurEnabled,
+        blurRadiusKm: payload.settings.blurRadiusKm,
+        updatedAtMs: Date.now(),
+      });
     }
   });
   return payload.photos.length;

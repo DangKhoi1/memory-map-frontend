@@ -13,15 +13,15 @@ function createPostcardSvg(title: string, subtitle: string, bgTop: string, bgBot
       <circle cx="560" cy="130" r="56" fill="rgba(255,255,255,0.22)" />
       <path d="M0 400 Q180 310 360 370 T720 340 L720 540 L0 540 Z" fill="rgba(27,67,50,0.45)" />
       <path d="M0 440 Q220 380 440 430 T720 410 L720 540 L0 540 Z" fill="rgba(20,19,17,0.55)" />
-      <text x="48" y="455" font-family="sans-serif" font-size="34" font-weight="700" fill="#faf7f2">${title}</text>
-      <text x="48" y="492" font-family="sans-serif" font-size="20" fill="#e7e0d4">${subtitle}</text>
+      <text x="360" y="455" text-anchor="middle" font-family="sans-serif" font-size="32" font-weight="700" fill="#faf7f2">${title}</text>
+      <text x="360" y="492" text-anchor="middle" font-family="sans-serif" font-size="18" fill="#e7e0d4">${subtitle}</text>
     </svg>
   `.trim();
 
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
 
-export function createSampleDalatTrip(): MemoryPhoto[] {
+export function createSampleDalatTrip(tripId = "trip-sample-dalat"): MemoryPhoto[] {
   const stops = [
     {
       id: "sample-dalat-1",
@@ -84,7 +84,8 @@ export function createSampleDalatTrip(): MemoryPhoto[] {
   return stops.map((s) => {
     const img = createPostcardSvg(s.title, s.subtitle, s.colors[0], s.colors[1]);
     return {
-      id: s.id,
+      id: `${tripId}-${s.id}`,
+      tripId,
       fileName: s.fileName,
       placeName: s.placeName,
       groupName: s.groupName,

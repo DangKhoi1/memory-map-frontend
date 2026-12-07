@@ -1,0 +1,75 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { ArrowLeft } from "lucide-react";
+import {
+  DEFAULT_TRIP_SETTINGS,
+  getPhotosByTripId,
+  getTripById,
+  tripRecordToSettings,
+  updateTripRecord,
+  type MemoryPhoto,
+  type TripSettings,
+} from "@/lib/db";
+import { ShareExportPanel } from "./ShareExportPanel";
+
+export function TripSummaryView({ tripId }: { tripId: string }) {
+  const router = useRouter();
+  const [photos, setPhotos] = useState<MemoryPhoto[]>([]);
+  const [settings, setSettings] = useState<TripSettings>({
+    ...DEFAULT_TRIP_SETTINGS,
+    id: tripId,
+  });
+  const [loaded, setLoaded] = useState(false);
+
+  const loadData = useCallback(async () => {
+    const [trip, tripPhotos] = await Promise.all([
+      getTripById(tripId),
+      getPhotosByTripId(tripId),
+    ]);
+    if (trip) setSettings(tripRecordToSettings(trip));
+    setPhotos(tripPhotos);
+    setLoaded(true);
+  }, [tripId]);
+
+  useEffect(() => {
+    void loadData();
+  }, [loadData]);
+
+  if (!loaded) {
+    return (
+      <div className="flex min-h-dvh items-center justify-center bg-[var(--paper-bg)] text-sm text-[var(--ink-muted)]">
+        Đang tổng hợp hành trình…
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-dvh bg-[var(--paper-bg)]">
+      <div className="p-4">
+        <Link
+          href={`/trips/${tripId}`}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line-soft)] bg-[var(--paper-card)] px-3 py-1.5 text-xs font-semibold text-[var(--ink-primary)]"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+          Quay lại bản đồ
+        </Link>
+      </div>
+
+      <ShareExportPanel
+        tripId={tripId}
+        photos={photos}
+        settings={settings}
+        onTogglePrivacyBlur={(enabled) => {
+          void updateTripRecord(tripId, { privacyBlurEnabled: enabled }).then((updated) => {
+            if (updated) setSettings(tripRecordToSettings(updated));
+          });
+        }}
+        onRestored={loadData}
+        onClose={() => router.push(`/trips/${tripId}`)}
+      />
+    </div>
+  );
+}

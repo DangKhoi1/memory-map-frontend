@@ -1,16 +1,24 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowUp,
   Calendar,
-  Compass,
+  ChevronDown,
+  ChevronUp,
   Film,
+  FolderOpen,
   ImagePlus,
   MapPin,
   MapPinOff,
   MapPinPlus,
   Pause,
+  Pencil,
   Play,
+  Plus,
   Share2,
   Sparkles,
   Trash2,
@@ -19,18 +27,20 @@ import {
 import {
   assignLocationToDay,
   assignLocationToPhoto,
-  clearAllPhotos,
+  clearTripPhotos,
   createManualPlace,
+  createTrip,
   DEFAULT_TRIP_SETTINGS,
   deletePhotoById,
   formatDateDDMMYY,
-  getAllPhotosSorted,
-  getCategoryLabel,
-  getTripSettings,
-  PLACE_CATEGORIES,
+  getPhotosByTripId,
+  getTripById,
+  renameGroupInDay,
   savePhotosBatch,
-  saveTripSettings,
+  swapPhotoOrder,
+  tripRecordToSettings,
   updatePhotoFields,
+  updateTripRecord,
   type MemoryPhoto,
   type PlaceCategory,
   type TripSettings,
@@ -43,25 +53,51 @@ import { JourneyMap } from "./JourneyMap";
 import { NewPlaceModal } from "./NewPlaceModal";
 import { ShareExportPanel } from "./ShareExportPanel";
 import { StoryPlayer } from "./StoryPlayer";
+import { ThemeToggle } from "./ThemeToggle";
 
 type PinTarget =
   | { type: "photo"; photoId: string; label: string }
   | { type: "day"; dayKey: string; label: string }
-  | { type: "new-place"; label: string };
+  | {
+      type: "new-place";
+      label: string;
+      presetDateIso?: string;
+      presetGroupName?: string;
+      dayDisplay?: string;
+    };
 
-export function MemoryWorkspace() {
+function toIsoDate(ms: number): string {
+  const d = new Date(ms);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+export function MemoryWorkspace({ tripId }: { tripId: string }) {
   const [photos, setPhotos] = useState<MemoryPhoto[]>([]);
-  const [settings, setSettings] = useState<TripSettings>(DEFAULT_TRIP_SETTINGS);
+  const [settings, setSettings] = useState<TripSettings>({
+    ...DEFAULT_TRIP_SETTINGS,
+    id: tripId,
+  });
   const [isLoaded, setIsLoaded] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
   const [importProgress, setImportProgress] = useState({ done: 0, total: 0 });
   const [onlyMissing, setOnlyMissing] = useState(false);
-  const [selectedCategory, setSelectedCategory] = useState<PlaceCategory | "all">("all");
-  const [pendingNewCoords, setPendingNewCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [pendingNewPlace, setPendingNewPlace] = useState<{
+    lat: number;
+    lng: number;
+    presetDateIso?: string;
+    presetGroupName?: string;
+    dayDisplay?: string;
+  } | null>(null);
+  const [editingGroupKey, setEditingGroupKey] = useState<string | null>(null);
+  const [editingGroupDraft, setEditingGroupDraft] = useState("");
   const [activePhotoId, setActivePhotoId] = useState<string | null>(null);
   const [pinTarget, setPinTarget] = useState<PinTarget | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
+  const [sheetState, setSheetState] = useState<"collapsed" | "half" | "full">("half");
   const [storyModeOpen, setStoryModeOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -75,73 +111,97 @@ export function MemoryWorkspace() {
     }, 3200);
   }, []);
 
-  const refreshFromDb = useCallback(async (preferredActiveId?: string | null) => {
-    const [all, savedSettings] = await Promise.all([getAllPhotosSorted(), getTripSettings()]);
-    setPhotos(all);
-    setSettings(savedSettings);
-    setActivePhotoId((prev) => {
-      if (preferredActiveId !== undefined) return preferredActiveId;
-      if (prev && all.some((p) => p.id === prev)) return prev;
-      return null;
-    });
-  }, []);
+  const refreshFromDb = useCallback(
+    async (preferredActiveId?: string | null) => {
+      let trip = await getTripById(tripId);
+      if (!trip) {
+        trip = await createTrip(`Hành trình ${formatDateDDMMYY(Date.now())}`, tripId);
+      }
+      const tripPhotos = await getPhotosByTripId(tripId);
+      setPhotos(tripPhotos);
+      setSettings(tripRecordToSettings(trip));
+      setActivePhotoId((prev) => {
+        if (preferredActiveId !== undefined) return preferredActiveId;
+        if (prev && tripPhotos.some((p) => p.id === prev)) return prev;
+        return null;
+      });
+    },
+    [tripId]
+  );
 
   useEffect(() => {
     void refreshFromDb().then(() => setIsLoaded(true));
   }, [refreshFromDb]);
 
-  // Tự động sắp xếp lại mỗi khi dữ liệu thay đổi từ thao tác nhập hoặc gắn vị trí
-  const organizeAndPersist = useCallback(async (targetPhotos: MemoryPhoto[]) => {
-    if (targetPhotos.length === 0) return;
-    const result = runJourneyAutomation(targetPhotos);
-    await savePhotosBatch(result.updatedPhotos);
-    if (result.detectedHome) {
-      await saveTripSettings({
-        homeLat: result.detectedHome.lat,
-        homeLng: result.detectedHome.lng,
-      });
-    }
-    return result;
-  }, []);
-
-  const categoryFilteredPhotos = useMemo(() => {
-    if (selectedCategory === "all") return photos;
-    return photos.filter((p) => (p.category ?? "travel") === selectedCategory);
-  }, [photos, selectedCategory]);
+  const organizeAndPersist = useCallback(
+    async (targetPhotos: MemoryPhoto[]) => {
+      if (targetPhotos.length === 0) return;
+      const result = runJourneyAutomation(targetPhotos);
+      await savePhotosBatch(result.updatedPhotos);
+      if (result.detectedHome) {
+        await updateTripRecord(tripId, {
+          homeLat: result.detectedHome.lat,
+          homeLng: result.detectedHome.lng,
+        });
+      }
+      return result;
+    },
+    [tripId]
+  );
 
   const locatedPhotos = useMemo(
-    () =>
-      categoryFilteredPhotos.filter(
-        (p) => p.latitude !== null && p.longitude !== null && !p.isDuplicate
-      ),
-    [categoryFilteredPhotos]
+    () => photos.filter((p) => p.latitude !== null && p.longitude !== null && !p.isDuplicate),
+    [photos]
   );
 
   const missingPhotos = useMemo(
-    () => categoryFilteredPhotos.filter((p) => p.latitude === null || p.longitude === null),
-    [categoryFilteredPhotos]
+    () => photos.filter((p) => p.latitude === null || p.longitude === null),
+    [photos]
   );
 
   const visiblePhotos = useMemo(() => {
     if (onlyMissing) return missingPhotos;
-    return categoryFilteredPhotos.filter((p) => !p.isDuplicate);
-  }, [onlyMissing, missingPhotos, categoryFilteredPhotos]);
+    return photos.filter((p) => !p.isDuplicate);
+  }, [onlyMissing, missingPhotos, photos]);
 
-  const groupedByDay = useMemo(() => {
-    const map = new Map<string, MemoryPhoto[]>();
-    visiblePhotos.forEach((photo) => {
-      const displayDate = formatDateDDMMYY(photo.capturedAtMs) || photo.dayKey;
-      const list = map.get(displayDate) ?? [];
+  const hierarchy = useMemo(() => {
+    const dayMap = new Map<
+      string,
+      {
+        dayDisplay: string;
+        dateIso: string;
+        groups: Map<string, MemoryPhoto[]>;
+      }
+    >();
+
+    for (const photo of visiblePhotos) {
+      const dayDisplay = formatDateDDMMYY(photo.capturedAtMs) || photo.dayKey;
+      const groupName = (photo.groupName ?? "Chuyến đi chính").trim() || "Chuyến đi chính";
+
+      let dayEntry = dayMap.get(dayDisplay);
+      if (!dayEntry) {
+        dayEntry = {
+          dayDisplay,
+          dateIso: toIsoDate(photo.capturedAtMs),
+          groups: new Map<string, MemoryPhoto[]>(),
+        };
+        dayMap.set(dayDisplay, dayEntry);
+      }
+
+      const list = dayEntry.groups.get(groupName) ?? [];
       list.push(photo);
-      map.set(displayDate, list);
-    });
-    return Array.from(map.entries());
-  }, [visiblePhotos]);
+      dayEntry.groups.set(groupName, list);
+    }
 
-  const activePhoto = useMemo(
-    () => photos.find((p) => p.id === activePhotoId) ?? null,
-    [photos, activePhotoId]
-  );
+    return Array.from(dayMap.values()).map((day) => ({
+      dayDisplay: day.dayDisplay,
+      dateIso: day.dateIso,
+      groups: Array.from(day.groups.entries()).map(([groupName, items]) => ({
+        groupName,
+        items,
+      })),
+    }));
+  }, [visiblePhotos]);
 
   const storySlides = useMemo(
     () => photos.filter((p) => !p.isDuplicate && (p.storyUrl || p.thumbnailUrl)),
@@ -165,7 +225,8 @@ export function MemoryWorkspace() {
     const timer = window.setInterval(() => {
       setActivePhotoId((currentId) => {
         const currentIdx = locatedPhotos.findIndex((p) => p.id === currentId);
-        const nextIdx = currentIdx < 0 || currentIdx >= locatedPhotos.length - 1 ? 0 : currentIdx + 1;
+        const nextIdx =
+          currentIdx < 0 || currentIdx >= locatedPhotos.length - 1 ? 0 : currentIdx + 1;
         return locatedPhotos[nextIdx].id;
       });
     }, 2400);
@@ -186,18 +247,17 @@ export function MemoryWorkspace() {
     const parsedAll: MemoryPhoto[] = [];
     const BATCH_SIZE = 5;
 
-    const targetCategory: PlaceCategory = selectedCategory === "all" ? "travel" : selectedCategory;
-
     for (let i = 0; i < files.length; i += BATCH_SIZE) {
       const chunk = files.slice(i, i + BATCH_SIZE);
-      const parsedChunk = await Promise.all(chunk.map((file) => parsePhotoForMemoryMap(file)));
-      const categorized = parsedChunk.map((p) => ({ ...p, category: targetCategory }));
-      await savePhotosBatch(categorized);
-      parsedAll.push(...categorized);
+      const parsedChunk = await Promise.all(
+        chunk.map((file) => parsePhotoForMemoryMap(file, tripId))
+      );
+      await savePhotosBatch(parsedChunk);
+      parsedAll.push(...parsedChunk);
       setImportProgress({ done: Math.min(i + chunk.length, files.length), total: files.length });
     }
 
-    const allStored = await getAllPhotosSorted();
+    const allStored = await getPhotosByTripId(tripId);
     const auto = await organizeAndPersist(allStored);
     await refreshFromDb(null);
 
@@ -205,15 +265,15 @@ export function MemoryWorkspace() {
     if (fileInputRef.current) fileInputRef.current.value = "";
     showToast(
       auto && auto.duplicateCount > 0
-        ? `Đã tạo hành trình từ ${parsedAll.length} ảnh (tự ẩn ${auto.duplicateCount} ảnh trùng).`
+        ? `Đã thêm ${parsedAll.length} ảnh (tự ẩn ${auto.duplicateCount} ảnh trùng).`
         : `Đã thêm ${parsedAll.length} ảnh vào hành trình.`
     );
   }
 
   async function handleLoadSampleTrip() {
-    const sample = createSampleDalatTrip();
+    const sample = createSampleDalatTrip(tripId);
     await savePhotosBatch(sample);
-    await saveTripSettings({ tripTitle: "Đà Lạt 2 ngày 1 đêm" });
+    await updateTripRecord(tripId, { title: "Đà Lạt 2 ngày 1 đêm" });
     await refreshFromDb(null);
     showToast("Đã nạp chuyến đi Đà Lạt mẫu.");
   }
@@ -222,7 +282,7 @@ export function MemoryWorkspace() {
     setIsPlaying(false);
     setPinTarget(null);
     setOnlyMissing(false);
-    await clearAllPhotos();
+    await clearTripPhotos(tripId);
     await refreshFromDb(null);
   }
 
@@ -231,11 +291,24 @@ export function MemoryWorkspace() {
     await refreshFromDb();
   }
 
+  async function handleMoveInGroup(items: MemoryPhoto[], index: number, direction: -1 | 1) {
+    const targetIdx = index + direction;
+    if (targetIdx < 0 || targetIdx >= items.length) return;
+    await swapPhotoOrder(items[index], items[targetIdx]);
+    await refreshFromDb(items[index].id);
+  }
+
   async function handlePickLocation(latitude: number, longitude: number) {
     if (!pinTarget) return;
 
     if (pinTarget.type === "new-place") {
-      setPendingNewCoords({ lat: latitude, lng: longitude });
+      setPendingNewPlace({
+        lat: latitude,
+        lng: longitude,
+        presetDateIso: pinTarget.presetDateIso,
+        presetGroupName: pinTarget.presetGroupName,
+        dayDisplay: pinTarget.dayDisplay,
+      });
       setPinTarget(null);
       return;
     }
@@ -253,6 +326,7 @@ export function MemoryWorkspace() {
       await refreshFromDb(pinTarget.photoId);
     } else {
       await assignLocationToDay(
+        tripId,
         pinTarget.dayKey,
         latitude,
         longitude,
@@ -260,7 +334,7 @@ export function MemoryWorkspace() {
         prov?.provinceNew ?? null,
         prov?.provinceOld ?? null
       );
-      const refreshed = await getAllPhotosSorted();
+      const refreshed = await getPhotosByTripId(tripId);
       const firstOfDay =
         refreshed.find(
           (p) => (formatDateDDMMYY(p.capturedAtMs) || p.dayKey) === pinTarget.dayKey
@@ -276,24 +350,26 @@ export function MemoryWorkspace() {
 
   async function handleSaveNewPlace(data: {
     placeName: string;
+    groupName: string;
+    dateMs: number;
     category: PlaceCategory;
     caption: string;
     thumbnailUrl: string | null;
     storyUrl: string | null;
   }) {
-    if (!pendingNewCoords) return;
-    const prov = lookupVietnamProvince(pendingNewCoords.lat, pendingNewCoords.lng);
+    if (!pendingNewPlace) return;
+    const prov = lookupVietnamProvince(pendingNewPlace.lat, pendingNewPlace.lng);
     const created = await createManualPlace({
+      tripId,
       ...data,
-      latitude: pendingNewCoords.lat,
-      longitude: pendingNewCoords.lng,
+      latitude: pendingNewPlace.lat,
+      longitude: pendingNewPlace.lng,
       provinceNew: prov?.provinceNew ?? null,
       provinceOld: prov?.provinceOld ?? null,
     });
-    setPendingNewCoords(null);
-    setSelectedCategory("all");
+    setPendingNewPlace(null);
     await refreshFromDb(created.id);
-    showToast(`Đã tạo địa điểm "${created.placeName}".`);
+    showToast(`Đã thêm "${created.placeName}" vào mục ${created.groupName}.`);
   }
 
   async function handleUpdateCaption(photoId: string, caption: string) {
@@ -306,6 +382,20 @@ export function MemoryWorkspace() {
     await updatePhotoFields(photoId, { category });
   }
 
+  async function handleUpdateGroupName(photoId: string, groupName: string) {
+    setPhotos((prev) => prev.map((p) => (p.id === photoId ? { ...p, groupName } : p)));
+    await updatePhotoFields(photoId, { groupName });
+  }
+
+  async function handleCommitRenameGroup(dayDisplay: string, oldGroupName: string) {
+    const next = editingGroupDraft.trim();
+    setEditingGroupKey(null);
+    if (!next || next === oldGroupName) return;
+    await renameGroupInDay(tripId, dayDisplay, oldGroupName, next);
+    await refreshFromDb();
+    showToast(`Đã đổi tên mục thành "${next}".`);
+  }
+
   async function handleAddPhotosToPlace(photoId: string, fileList: FileList) {
     const files = Array.from(fileList).filter(
       (f) => f.type.startsWith("image/") || /\.(heic|heif|jpe?g|png|webp)$/i.test(f.name)
@@ -315,7 +405,7 @@ export function MemoryWorkspace() {
     const target = photos.find((p) => p.id === photoId);
     if (!target) return;
 
-    const parsed = await Promise.all(files.map((f) => parsePhotoForMemoryMap(f)));
+    const parsed = await Promise.all(files.map((f) => parsePhotoForMemoryMap(f, tripId)));
     const newUrls = parsed
       .map((p) => p.storyUrl ?? p.thumbnailUrl)
       .filter((u): u is string => Boolean(u));
@@ -342,18 +432,31 @@ export function MemoryWorkspace() {
 
   async function handleUpdateTripTitle(tripTitle: string) {
     setSettings((prev) => ({ ...prev, tripTitle }));
-    await saveTripSettings({ tripTitle });
+    await updateTripRecord(tripId, { title: tripTitle });
   }
+
+  const existingGroupsForModal = useMemo(() => {
+    if (!pendingNewPlace?.dayDisplay) return [];
+    const dayObj = hierarchy.find((d) => d.dayDisplay === pendingNewPlace.dayDisplay);
+    return dayObj ? dayObj.groups.map((g) => g.groupName) : [];
+  }, [hierarchy, pendingNewPlace]);
 
   return (
     <div className="flex h-dvh w-full flex-col overflow-hidden bg-[var(--paper-bg)] text-[var(--ink-primary)]">
-      {/* Thanh trên cùng tối giản: Tên chuyến đi + 2 nút hành động chính */}
+      {/* Thanh trên cùng */}
       <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--line-soft)] bg-[var(--paper-card)] px-3 py-2.5 sm:flex-nowrap sm:px-4">
         <div className="flex min-w-0 flex-1 items-center gap-2">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--accent-pine)] text-[var(--on-accent)]">
-            <Compass className="h-4 w-4" />
-          </div>
+          <Link
+            href="/trips"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--line-soft)] bg-[var(--paper-bg)] text-[var(--ink-primary)] transition-colors hover:bg-[var(--paper-muted)]"
+            title="Quay lại Thư viện hành trình"
+            aria-label="Quay lại Thư viện hành trình"
+          >
+            <ArrowLeft className="h-4 w-4" />
+          </Link>
           <input
+            id="trip-title-input"
+            name="tripTitle"
             type="text"
             value={settings.tripTitle}
             onChange={(e) => void handleUpdateTripTitle(e.target.value)}
@@ -363,41 +466,74 @@ export function MemoryWorkspace() {
         </div>
 
         <div className="flex shrink-0 items-center gap-2">
-          <button
-            type="button"
-            disabled={storySlides.length === 0}
-            onClick={() => {
-              setIsPlaying(false);
-              setStoryModeOpen(true);
-            }}
-            className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg bg-[var(--accent-pine)] px-3 py-1.5 text-xs font-semibold text-[var(--on-accent)] transition-opacity hover:opacity-95 disabled:opacity-40 sm:px-3.5"
+          <ThemeToggle />
+
+          <Link
+            href={`/trips/${tripId}/story`}
+            className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-[var(--accent-pine)] px-3 py-1.5 text-xs font-semibold text-[var(--on-accent)] transition-opacity hover:opacity-95 sm:px-3.5 ${
+              storySlides.length === 0 ? "pointer-events-none opacity-40" : ""
+            }`}
           >
             <Film className="h-3.5 w-3.5" />
             Kể chuyện
-          </button>
+          </Link>
 
-          <button
-            type="button"
-            disabled={photos.length === 0}
-            onClick={() => setShareOpen(true)}
-            className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border border-[var(--line-soft)] bg-[var(--paper-card)] px-3 py-1.5 text-xs font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--paper-muted)] disabled:opacity-40 sm:px-3.5"
+          <Link
+            href={`/trips/${tripId}/summary`}
+            className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[var(--line-soft)] bg-[var(--paper-card)] px-3 py-1.5 text-xs font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--paper-muted)] sm:px-3.5 ${
+              photos.length === 0 ? "pointer-events-none opacity-40" : ""
+            }`}
           >
             <Share2 className="h-3.5 w-3.5 text-[var(--accent-pine)]" />
-            Chia sẻ
-          </button>
+            Tổng kết
+          </Link>
         </div>
       </header>
 
-      {/* Khung làm việc 2 cột */}
-      <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-        {/* Sidebar trái */}
+      {/* Khung 2 cột trên PC/Laptop; Bottom sheet trên Điện thoại */}
+      <div className="relative flex min-h-0 flex-1 flex-col md:flex-row">
+        {/* Sidebar trên PC / Bottom Sheet trên Mobile */}
         <aside
-          className={`flex min-h-0 w-full shrink-0 flex-col border-b border-[var(--line-soft)] bg-[var(--paper-card)] md:h-full md:w-[320px] md:border-r md:border-b-0 lg:w-[360px] ${
-            photos.length === 0 ? "h-[48vh]" : "h-[42vh]"
-          }`}
+          data-sheet={sheetState}
+          className="workspace-sidebar flex min-h-0 flex-col border-t border-[var(--line-soft)] bg-[var(--paper-card)] md:border-t-0 md:border-r"
         >
+          {/* Tay cầm điều chỉnh Bottom Sheet chỉ hiện trên điện thoại */}
+          <div className="flex shrink-0 items-center justify-between border-b border-[var(--line-soft)] px-4 py-2 md:hidden">
+            <button
+              type="button"
+              onClick={() =>
+                setSheetState((s) => (s === "collapsed" ? "half" : s === "half" ? "full" : "collapsed"))
+              }
+              className="flex flex-1 cursor-pointer items-center gap-2 text-left"
+              aria-label="Đổi kích thước danh sách"
+            >
+              <span className="h-1 w-8 rounded-full bg-[var(--line-soft)]" />
+              <span className="text-xs font-semibold text-[var(--ink-secondary)] tabular-nums">
+                {photos.length === 0
+                  ? "Bắt đầu hành trình"
+                  : `${hierarchy.length} ngày · ${locatedPhotos.length} điểm`}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setSheetState((s) => (s === "collapsed" ? "half" : "collapsed"))}
+              className="inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium text-[var(--accent-pine)]"
+            >
+              {sheetState === "collapsed" ? (
+                <>
+                  Mở <ChevronUp className="h-3.5 w-3.5" />
+                </>
+              ) : (
+                <>
+                  Thu gọn <ChevronDown className="h-3.5 w-3.5" />
+                </>
+              )}
+            </button>
+          </div>
           <input
             ref={fileInputRef}
+            id="import-photos-input"
+            name="photos"
             type="file"
             multiple
             accept="image/*"
@@ -407,7 +543,6 @@ export function MemoryWorkspace() {
             }}
           />
 
-          {/* Khi đã có ảnh: thanh thao tác gọn + bộ lọc theo mục */}
           {photos.length > 0 && (
             <div className="flex flex-col gap-2 border-b border-[var(--line-soft)] px-3.5 py-3">
               <div className="flex items-center gap-1.5">
@@ -416,102 +551,62 @@ export function MemoryWorkspace() {
                   disabled={isImporting}
                   onClick={() => fileInputRef.current?.click()}
                   className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-[var(--paper-muted)] px-2.5 py-2 text-xs font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--line-soft)] disabled:opacity-60"
-                  title={
-                    selectedCategory === "all"
-                      ? "Thêm ảnh vào hành trình"
-                      : `Thêm ảnh vào mục ${getCategoryLabel(selectedCategory)}`
-                  }
                 >
                   <ImagePlus className="h-3.5 w-3.5 shrink-0 text-[var(--accent-pine)]" />
                   {isImporting
                     ? `Nạp ${importProgress.done}/${importProgress.total}…`
-                    : selectedCategory === "all"
-                      ? "Thêm ảnh"
-                      : `+ Ảnh (${getCategoryLabel(selectedCategory)})`}
+                    : "Thêm ảnh"}
                 </button>
 
                 <button
                   type="button"
-                  onClick={() =>
+                  onClick={() => {
+                    setSheetState("collapsed");
                     setPinTarget({
                       type: "new-place",
-                      label: "Địa điểm riêng mới",
-                    })
-                  }
-                  className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-[var(--accent-pine-bg)] px-2.5 py-2 text-xs font-semibold text-[var(--accent-pine)] transition-opacity hover:opacity-90"
+                      label: "Địa điểm mới",
+                    });
+                  }}
+                  className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-[var(--accent-pine-bg)] px-2.5 py-2 text-xs font-semibold text-[var(--accent-pine)] transition-opacity hover:opacity-90"
                 >
-                  <MapPinPlus className="h-3.5 w-3.5" />
-                  Tạo địa điểm
+                  <MapPinPlus className="h-3.5 w-3.5 shrink-0" />
+                  Tạo mục / điểm
                 </button>
 
                 <button
                   type="button"
                   onClick={handleClearAll}
                   className="inline-flex shrink-0 cursor-pointer items-center justify-center rounded-lg p-2 text-[var(--ink-muted)] transition-colors hover:bg-[var(--danger-bg)] hover:text-[var(--danger)]"
-                  title="Xóa toàn bộ hành trình"
+                  title="Xóa toàn bộ điểm trong chuyến này"
+                  aria-label="Xóa toàn bộ điểm"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                 </button>
               </div>
 
-              {/* Thanh phân loại từng mục (wrap gọn, không thanh cuộn ngang) */}
-              <div className="flex flex-wrap items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setSelectedCategory("all")}
-                  className={`cursor-pointer whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                    selectedCategory === "all"
-                      ? "bg-[var(--ink-primary)] text-[var(--on-accent)]"
-                      : "bg-[var(--paper-muted)] text-[var(--ink-secondary)] hover:bg-[var(--line-soft)]"
-                  }`}
-                >
-                  Tất cả ({photos.filter((p) => !p.isDuplicate).length})
-                </button>
-                {PLACE_CATEGORIES.map((cat) => {
-                  const count = photos.filter(
-                    (p) => !p.isDuplicate && (p.category ?? "travel") === cat.id
-                  ).length;
-                  return (
-                    <button
-                      key={cat.id}
-                      type="button"
-                      onClick={() => setSelectedCategory(cat.id)}
-                      className={`cursor-pointer whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                        selectedCategory === cat.id
-                          ? "bg-[var(--accent-pine)] text-[var(--on-accent)]"
-                          : "bg-[var(--paper-muted)] text-[var(--ink-secondary)] hover:bg-[var(--line-soft)]"
-                      }`}
-                    >
-                      {cat.label}
-                      {count > 0 ? ` (${count})` : ""}
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* Chỉ hiện thông báo lọc khi có ảnh thiếu GPS */}
               {missingPhotos.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setOnlyMissing((prev) => !prev)}
-                  className={`flex cursor-pointer items-center justify-between rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors ${
-                    onlyMissing
-                      ? "bg-[var(--accent-amber)] text-[var(--on-accent)]"
-                      : "bg-[var(--accent-amber-bg)] text-[var(--accent-amber)]"
-                  }`}
-                >
-                  <span>
+                <div className="flex items-center justify-between gap-2 rounded-lg bg-[var(--accent-amber-bg)] px-2.5 py-1.5 text-xs font-medium text-[var(--accent-amber)]">
+                  <button
+                    type="button"
+                    onClick={() => setOnlyMissing((prev) => !prev)}
+                    className="flex-1 cursor-pointer text-left"
+                  >
                     {onlyMissing
-                      ? "Đang xem ảnh thiếu vị trí (bấm để xem tất cả)"
+                      ? "Đang lọc ảnh thiếu vị trí (bấm xem tất cả)"
                       : `Có ${missingPhotos.length} ảnh chưa có vị trí`}
-                  </span>
-                  <span className="font-semibold">{onlyMissing ? "Tất cả" : "Gắn ngay"}</span>
-                </button>
+                  </button>
+                  <Link
+                    href={`/trips/${tripId}/fix`}
+                    className="shrink-0 font-bold underline underline-offset-2"
+                  >
+                    Gắn nhanh
+                  </Link>
+                </div>
               )}
             </div>
           )}
 
-          {/* Danh sách ảnh hoặc màn hình bắt đầu siêu gọn */}
+          {/* Danh sách 3 cấp */}
           <div
             onDragOver={(e) => {
               e.preventDefault();
@@ -537,11 +632,11 @@ export function MemoryWorkspace() {
                   <ImagePlus className="h-6 w-6" />
                 </div>
                 <h2 className="mt-3 text-base font-bold text-[var(--ink-primary)]">
-                  Bắt đầu hành trình mới
+                  Bắt đầu hành trình này
                 </h2>
                 <p className="mt-1 text-xs leading-relaxed text-[var(--ink-muted)]">
-                  Chọn hoặc kéo thả ảnh du lịch vào đây. Ứng dụng tự đọc vị trí, chia chặng và giữ ảnh
-                  riêng tư hoàn toàn trên máy.
+                  Tổ chức theo Ngày → Mục → Địa điểm. Chỉ những điểm cùng ngày và cùng mục mới nối
+                  với nhau.
                 </p>
 
                 <div className="mt-5 flex w-full flex-col gap-2">
@@ -549,12 +644,10 @@ export function MemoryWorkspace() {
                     type="button"
                     disabled={isImporting}
                     onClick={() => fileInputRef.current?.click()}
-                    className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[var(--accent-pine)] px-4 py-2.5 text-xs font-semibold text-[var(--on-accent)] transition-opacity hover:opacity-95"
+                    className="inline-flex w-full cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-[var(--accent-pine)] px-4 py-2.5 text-xs font-semibold text-[var(--on-accent)] transition-opacity hover:opacity-95"
                   >
-                    <ImagePlus className="h-4 w-4" />
-                    {isImporting
-                      ? `Đang nạp ${importProgress.done}/${importProgress.total}…`
-                      : "Chọn ảnh từ máy tính"}
+                    <ImagePlus className="h-4 w-4 shrink-0" />
+                    Chọn ảnh từ máy tính
                   </button>
 
                   <button
@@ -562,133 +655,268 @@ export function MemoryWorkspace() {
                     onClick={() =>
                       setPinTarget({
                         type: "new-place",
-                        label: "Địa điểm riêng mới",
+                        label: "Địa điểm mới",
                       })
                     }
                     className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[var(--line-soft)] bg-[var(--paper-card)] px-4 py-2.5 text-xs font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--paper-muted)]"
                   >
                     <MapPinPlus className="h-3.5 w-3.5 shrink-0 text-[var(--accent-pine)]" />
-                    Tạo địa điểm riêng
+                    Tạo mục &amp; địa điểm
                   </button>
 
                   <button
                     type="button"
                     onClick={handleLoadSampleTrip}
-                    className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[var(--line-soft)] bg-[var(--paper-bg)] px-4 py-2.5 text-xs font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--paper-muted)]"
+                    className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[var(--line-soft)] bg-[var(--paper-bg)] px-4 py-2.5 text-xs font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--paper-muted)]"
                   >
-                    <Sparkles className="h-3.5 w-3.5 text-[var(--accent-amber)]" />
+                    <Sparkles className="h-3.5 w-3.5 shrink-0 text-[var(--accent-amber)]" />
                     Xem thử chuyến đi Đà Lạt
                   </button>
                 </div>
               </div>
+            ) : hierarchy.length === 0 ? (
+              <p className="py-10 text-center text-xs text-[var(--ink-muted)]">
+                Không có địa điểm nào trong mục lọc này.
+              </p>
             ) : (
-              <div className="flex flex-col gap-4">
-                {groupedByDay.map(([dayKey, dayPhotos]) => {
-                  const missingInDay = dayPhotos.filter(
-                    (p) => p.latitude === null || p.longitude === null
-                  ).length;
+              <div className="flex flex-col gap-5">
+                {hierarchy.map((day) => {
+                  const missingInDay = day.groups
+                    .flatMap((g) => g.items)
+                    .filter((p) => p.latitude === null || p.longitude === null).length;
 
                   return (
-                    <section key={dayKey} className="flex flex-col gap-1.5">
-                      <div className="flex items-center justify-between gap-2 py-0.5">
-                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--ink-secondary)] tabular-nums">
+                    <section key={day.dayDisplay} className="flex flex-col gap-2.5">
+                      <div className="flex items-center justify-between gap-2 border-b border-[var(--line-soft)] pb-1.5">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--ink-primary)] tabular-nums">
                           <Calendar className="h-3.5 w-3.5 text-[var(--accent-amber)]" />
-                          {dayKey}
+                          Ngày {day.dayDisplay}
                         </span>
 
-                        {missingInDay > 0 && (
+                        <div className="flex items-center gap-1.5">
+                          {missingInDay > 0 && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPinTarget({
+                                  type: "day",
+                                  dayKey: day.dayDisplay,
+                                  label: `Cả ngày ${day.dayDisplay} (${missingInDay} ảnh)`,
+                                })
+                              }
+                              className="shrink-0 cursor-pointer whitespace-nowrap rounded-md bg-[var(--accent-amber-bg)] px-2 py-0.5 text-[10px] font-semibold text-[var(--accent-amber)]"
+                            >
+                              Gắn ngày ({missingInDay})
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() =>
                               setPinTarget({
-                                type: "day",
-                                dayKey,
-                                label: `Cả ngày ${dayKey} (${missingInDay} ảnh)`,
+                                type: "new-place",
+                                label: `Mục mới ngày ${day.dayDisplay}`,
+                                presetDateIso: day.dateIso,
+                                dayDisplay: day.dayDisplay,
                               })
                             }
-                            className="shrink-0 cursor-pointer whitespace-nowrap rounded-md bg-[var(--accent-amber-bg)] px-2 py-0.5 text-[11px] font-semibold text-[var(--accent-amber)]"
+                            className="inline-flex shrink-0 cursor-pointer items-center gap-0.5 whitespace-nowrap rounded-md bg-[var(--paper-muted)] px-2 py-0.5 text-[10px] font-semibold text-[var(--ink-secondary)] hover:bg-[var(--line-soft)]"
+                            title="Thêm một mục mới cho ngày này"
                           >
-                            Gắn cả ngày ({missingInDay})
+                            <Plus className="h-3 w-3" />
+                            Mục
                           </button>
-                        )}
+                        </div>
                       </div>
 
-                      {dayPhotos.map((photo) => {
-                        const hasGps = photo.latitude !== null && photo.longitude !== null;
-                        const isActive = photo.id === activePhotoId;
+                      <div className="flex flex-col gap-3 pl-2">
+                        {day.groups.map((group) => {
+                          const groupEditKey = `${day.dayDisplay}::${group.groupName}`;
+                          const isEditingThisGroup = editingGroupKey === groupEditKey;
 
-                        return (
-                          <div
-                            key={photo.id}
-                            onClick={() => {
-                              setIsPlaying(false);
-                              setActivePhotoId(photo.id);
-                            }}
-                            className={`group flex cursor-pointer items-center gap-2.5 rounded-xl border p-2 transition-colors ${
-                              isActive
-                                ? "border-[var(--accent-pine)] bg-[var(--paper-bg)]"
-                                : "border-[var(--line-soft)] bg-[var(--paper-card)] hover:bg-[var(--paper-bg)]"
-                            }`}
-                          >
-                            {photo.thumbnailUrl ? (
-                              <img
-                                src={photo.thumbnailUrl}
-                                alt={photo.fileName}
-                                className="h-11 w-11 shrink-0 rounded-lg object-cover"
-                              />
-                            ) : (
-                              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-[var(--paper-muted)] text-[10px] font-bold text-[var(--ink-muted)]">
-                                {photo.isHeic ? "HEIC" : "IMG"}
-                              </div>
-                            )}
-
-                            <div className="min-w-0 flex-1">
-                              <p className="truncate text-xs font-semibold text-[var(--ink-primary)]">
-                                {photo.placeName || photo.caption?.trim() || photo.fileName}
-                              </p>
-                              <div className="mt-0.5 flex min-w-0 items-center gap-1.5">
-                                <span className="shrink-0 rounded bg-[var(--paper-muted)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--ink-secondary)]">
-                                  {getCategoryLabel(photo.category)}
-                                </span>
-                                {hasGps ? (
-                                  <span className="inline-flex min-w-0 items-center gap-1 truncate text-[11px] font-medium text-[var(--accent-pine)]">
-                                    <MapPin className="h-3 w-3 shrink-0" />
-                                    <span className="truncate">{photo.provinceNew ?? "Đã có vị trí"}</span>
-                                  </span>
-                                ) : (
-                                  <button
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      setPinTarget({
-                                        type: "photo",
-                                        photoId: photo.id,
-                                        label: photo.fileName,
-                                      });
+                          return (
+                            <div key={groupEditKey} className="flex flex-col gap-1.5">
+                              <div className="flex items-center justify-between gap-2">
+                                {isEditingThisGroup ? (
+                                  <input
+                                    id={`rename-group-${groupEditKey}`}
+                                    name="renameGroup"
+                                    type="text"
+                                    autoFocus
+                                    value={editingGroupDraft}
+                                    onChange={(e) => setEditingGroupDraft(e.target.value)}
+                                    onBlur={() =>
+                                      void handleCommitRenameGroup(day.dayDisplay, group.groupName)
+                                    }
+                                    onKeyDown={(e) => {
+                                      if (e.key === "Enter") {
+                                        void handleCommitRenameGroup(
+                                          day.dayDisplay,
+                                          group.groupName
+                                        );
+                                      }
+                                      if (e.key === "Escape") setEditingGroupKey(null);
                                     }}
-                                    className="inline-flex shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded bg-[var(--danger-bg)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--danger)]"
-                                  >
-                                    <MapPinOff className="h-3 w-3" />
-                                    Gắn vị trí
-                                  </button>
+                                    className="min-w-0 flex-1 rounded border border-[var(--accent-pine)] bg-[var(--paper-bg)] px-1.5 py-0.5 text-xs font-semibold focus:outline-none"
+                                  />
+                                ) : (
+                                  <div className="flex min-w-0 items-center gap-1.5">
+                                    <FolderOpen className="h-3.5 w-3.5 shrink-0 text-[var(--accent-pine)]" />
+                                    <span className="truncate text-xs font-semibold text-[var(--accent-pine)]">
+                                      {group.groupName}
+                                    </span>
+                                    <span className="shrink-0 text-[10px] text-[var(--ink-muted)] tabular-nums">
+                                      ({group.items.length})
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setEditingGroupKey(groupEditKey);
+                                        setEditingGroupDraft(group.groupName);
+                                      }}
+                                      className="cursor-pointer rounded p-0.5 text-[var(--ink-muted)] hover:bg-[var(--paper-muted)]"
+                                      title="Đổi tên mục"
+                                      aria-label="Đổi tên mục"
+                                    >
+                                      <Pencil className="h-2.5 w-2.5" />
+                                    </button>
+                                  </div>
                                 )}
+
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setPinTarget({
+                                      type: "new-place",
+                                      label: `${group.groupName} (${day.dayDisplay})`,
+                                      presetDateIso: day.dateIso,
+                                      presetGroupName: group.groupName,
+                                      dayDisplay: day.dayDisplay,
+                                    })
+                                  }
+                                  className="inline-flex shrink-0 cursor-pointer items-center gap-0.5 whitespace-nowrap rounded px-1.5 py-0.5 text-[10px] font-semibold text-[var(--accent-pine)] hover:bg-[var(--accent-pine-bg)]"
+                                  title="Thêm địa điểm vào mục này"
+                                >
+                                  <Plus className="h-3 w-3" />
+                                  Điểm
+                                </button>
+                              </div>
+
+                              <div className="flex flex-col gap-1.5 border-l-2 border-[var(--line-soft)] pl-2.5">
+                                {group.items.map((photo, itemIdx) => {
+                                  const hasGps =
+                                    photo.latitude !== null && photo.longitude !== null;
+                                  const isActive = photo.id === activePhotoId;
+
+                                  return (
+                                    <div
+                                      key={photo.id}
+                                      onClick={() => {
+                                        setIsPlaying(false);
+                                        setActivePhotoId(photo.id);
+                                      }}
+                                      className={`group flex cursor-pointer items-center gap-2 rounded-xl border p-1.5 transition-colors ${
+                                        isActive
+                                          ? "border-[var(--accent-pine)] bg-[var(--paper-bg)]"
+                                          : "border-[var(--line-soft)] bg-[var(--paper-card)] hover:bg-[var(--paper-bg)]"
+                                      }`}
+                                    >
+                                      {photo.thumbnailUrl ? (
+                                        <img
+                                          src={photo.thumbnailUrl}
+                                          alt={photo.placeName || photo.fileName}
+                                          className="h-10 w-10 shrink-0 rounded-lg object-cover"
+                                        />
+                                      ) : (
+                                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[var(--paper-muted)] text-[10px] font-bold text-[var(--ink-muted)]">
+                                          {photo.isHeic ? "HEIC" : "ĐIỂM"}
+                                        </div>
+                                      )}
+
+                                      <div className="min-w-0 flex-1">
+                                        <p className="truncate text-xs font-semibold text-[var(--ink-primary)]">
+                                          {photo.placeName ||
+                                            photo.caption?.trim() ||
+                                            photo.fileName}
+                                        </p>
+                                        <div className="mt-0.5 flex min-w-0 items-center gap-1.5">
+                                          {hasGps ? (
+                                            <span className="inline-flex min-w-0 items-center gap-1 truncate text-[11px] font-medium text-[var(--ink-secondary)]">
+                                              <MapPin className="h-3 w-3 shrink-0 text-[var(--accent-pine)]" />
+                                              <span className="truncate">
+                                                {photo.provinceNew ?? "Đã ghim"}
+                                              </span>
+                                            </span>
+                                          ) : (
+                                            <button
+                                              type="button"
+                                              onClick={(e) => {
+                                                e.stopPropagation();
+                                                setPinTarget({
+                                                  type: "photo",
+                                                  photoId: photo.id,
+                                                  label: photo.placeName || photo.fileName,
+                                                });
+                                              }}
+                                              className="inline-flex shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded bg-[var(--danger-bg)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--danger)]"
+                                            >
+                                              <MapPinOff className="h-3 w-3" />
+                                              Gắn vị trí
+                                            </button>
+                                          )}
+                                        </div>
+                                      </div>
+
+                                      {group.items.length > 1 && (
+                                        <div className="flex shrink-0 flex-col opacity-0 transition-opacity group-hover:opacity-100">
+                                          <button
+                                            type="button"
+                                            disabled={itemIdx === 0}
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              void handleMoveInGroup(group.items, itemIdx, -1);
+                                            }}
+                                            className="cursor-pointer rounded p-0.5 text-[var(--ink-muted)] hover:bg-[var(--paper-muted)] disabled:opacity-25"
+                                            title="Đưa lên trước"
+                                            aria-label="Đưa lên trước"
+                                          >
+                                            <ArrowUp className="h-3 w-3" />
+                                          </button>
+                                          <button
+                                            type="button"
+                                            disabled={itemIdx === group.items.length - 1}
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              void handleMoveInGroup(group.items, itemIdx, 1);
+                                            }}
+                                            className="cursor-pointer rounded p-0.5 text-[var(--ink-muted)] hover:bg-[var(--paper-muted)] disabled:opacity-25"
+                                            title="Đưa xuống sau"
+                                            aria-label="Đưa xuống sau"
+                                          >
+                                            <ArrowDown className="h-3 w-3" />
+                                          </button>
+                                        </div>
+                                      )}
+
+                                      <button
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          void handleDeletePhoto(photo.id);
+                                        }}
+                                        className="shrink-0 cursor-pointer rounded p-1 text-[var(--ink-muted)] opacity-0 transition-opacity group-hover:opacity-100 hover:bg-[var(--danger-bg)] hover:text-[var(--danger)]"
+                                        title="Xóa"
+                                        aria-label="Xóa điểm"
+                                      >
+                                        <X className="h-3.5 w-3.5" />
+                                      </button>
+                                    </div>
+                                  );
+                                })}
                               </div>
                             </div>
-
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                void handleDeletePhoto(photo.id);
-                              }}
-                              className="shrink-0 cursor-pointer rounded p-1 text-[var(--ink-muted)] opacity-0 transition-opacity group-hover:opacity-100 hover:bg-[var(--danger-bg)] hover:text-[var(--danger)]"
-                              title="Xóa ảnh"
-                            >
-                              <X className="h-3.5 w-3.5" />
-                            </button>
-                          </div>
-                        );
-                      })}
+                          );
+                        })}
+                      </div>
                     </section>
                   );
                 })}
@@ -700,7 +928,7 @@ export function MemoryWorkspace() {
         {/* Khu vực Bản đồ */}
         <section className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
           <JourneyMap
-            photos={categoryFilteredPhotos}
+            photos={photos}
             activePhotoId={activePhotoId}
             pinTargetLabel={pinTarget?.label ?? null}
             hideDuplicates={true}
@@ -724,6 +952,9 @@ export function MemoryWorkspace() {
             onUpdateCategory={(photoId, category) => {
               void handleUpdateCategory(photoId, category);
             }}
+            onUpdateGroupName={(photoId, groupName) => {
+              void handleUpdateGroupName(photoId, groupName);
+            }}
             onAddPhotosToPlace={(photoId, files) => {
               void handleAddPhotosToPlace(photoId, files);
             }}
@@ -745,9 +976,8 @@ export function MemoryWorkspace() {
             </div>
           )}
 
-          {/* Thanh trượt dòng thời gian */}
           {locatedPhotos.length > 0 && (
-            <div className="absolute right-4 bottom-4 left-4 z-20 mx-auto flex max-w-2xl items-center gap-3 rounded-2xl bg-[var(--paper-glass)] px-4 py-3 shadow-lg backdrop-blur-md">
+            <div className="absolute right-3 bottom-[124px] left-3 z-20 mx-auto flex max-w-2xl items-center gap-3 rounded-2xl bg-[var(--paper-glass)] px-3.5 py-2.5 shadow-lg backdrop-blur-md md:right-4 md:bottom-4 md:left-4 md:px-4 md:py-3">
               <button
                 type="button"
                 onClick={() => setIsPlaying((prev) => !prev)}
@@ -764,7 +994,8 @@ export function MemoryWorkspace() {
               <div className="flex min-w-0 flex-1 flex-col gap-1">
                 <div className="flex items-center justify-between text-[11px] font-medium text-[var(--ink-secondary)]">
                   <span className="truncate">
-                    {locatedPhotos[activeTimelineIndex]?.caption?.trim() ||
+                    {locatedPhotos[activeTimelineIndex]?.placeName ||
+                      locatedPhotos[activeTimelineIndex]?.caption?.trim() ||
                       locatedPhotos[activeTimelineIndex]?.fileName ||
                       "Dòng thời gian"}
                   </span>
@@ -773,6 +1004,8 @@ export function MemoryWorkspace() {
                   </span>
                 </div>
                 <input
+                  id="timeline-range-slider"
+                  name="timelineIndex"
                   type="range"
                   min={0}
                   max={Math.max(0, locatedPhotos.length - 1)}
@@ -783,6 +1016,7 @@ export function MemoryWorkspace() {
                     const photo = locatedPhotos[idx];
                     if (photo) setActivePhotoId(photo.id);
                   }}
+                  aria-label="Thanh trượt dòng thời gian"
                   className="h-1.5 w-full cursor-pointer accent-[var(--accent-pine)]"
                 />
               </div>
@@ -791,13 +1025,15 @@ export function MemoryWorkspace() {
         </section>
       </div>
 
-      {pendingNewCoords && (
+      {pendingNewPlace && (
         <NewPlaceModal
-          latitude={pendingNewCoords.lat}
-          longitude={pendingNewCoords.lng}
-          defaultCategory={selectedCategory === "all" ? "travel" : selectedCategory}
+          latitude={pendingNewPlace.lat}
+          longitude={pendingNewPlace.lng}
+          defaultDateIso={pendingNewPlace.presetDateIso}
+          defaultGroupName={pendingNewPlace.presetGroupName}
+          existingGroupsInDay={existingGroupsForModal}
           onSave={handleSaveNewPlace}
-          onCancel={() => setPendingNewCoords(null)}
+          onCancel={() => setPendingNewPlace(null)}
         />
       )}
 
@@ -816,10 +1052,13 @@ export function MemoryWorkspace() {
 
       {shareOpen && (
         <ShareExportPanel
+          tripId={tripId}
           photos={photos}
           settings={settings}
           onTogglePrivacyBlur={(enabled) => {
-            void saveTripSettings({ privacyBlurEnabled: enabled }).then(setSettings);
+            void updateTripRecord(tripId, { privacyBlurEnabled: enabled }).then((updated) => {
+              if (updated) setSettings(tripRecordToSettings(updated));
+            });
           }}
           onRestored={async () => {
             await refreshFromDb();

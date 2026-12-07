@@ -10,8 +10,8 @@ import {
   X,
 } from "lucide-react";
 import {
-  exportBackupPayload,
-  importBackupPayload,
+  exportTripBackupPayload,
+  importTripBackupPayload,
   type BackupPayload,
   type MemoryPhoto,
   type TripSettings,
@@ -23,6 +23,7 @@ import {
 } from "@/lib/exportMedia";
 
 interface ShareExportPanelProps {
+  tripId: string;
   photos: MemoryPhoto[];
   settings: TripSettings;
   onTogglePrivacyBlur: (enabled: boolean) => void;
@@ -31,6 +32,7 @@ interface ShareExportPanelProps {
 }
 
 export function ShareExportPanel({
+  tripId,
   photos,
   settings,
   onTogglePrivacyBlur,
@@ -94,7 +96,7 @@ export function ShareExportPanel({
 
   async function handleBackupJson() {
     setErrorMessage(null);
-    const payload = await exportBackupPayload();
+    const payload = await exportTripBackupPayload(tripId);
     const blob = new Blob([JSON.stringify(payload)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -111,7 +113,7 @@ export function ShareExportPanel({
     try {
       const text = await file.text();
       const parsed = JSON.parse(text) as BackupPayload;
-      const count = await importBackupPayload(parsed);
+      const count = await importTripBackupPayload(tripId, parsed);
       await onRestored();
       setStatusMessage(`Đã khôi phục ${count} ảnh từ file sao lưu.`);
     } catch (err) {
@@ -195,7 +197,7 @@ export function ShareExportPanel({
                 <div className="text-xs text-[var(--ink-muted)]">
                   {settings.homeLat !== null
                     ? "Đã nhận diện vị trí nhà; ẩn các điểm gần nhà khi xuất ảnh tổng kết."
-                    : "Chưa phát hiện cụm nhà cố định (bấm Tự động sắp xếp để đoán vị trí nhà)."}
+                    : "Chưa phát hiện cụm nhà cố định (tự động nhận diện khi bạn nhập ảnh)."}
                 </div>
               </div>
             </div>

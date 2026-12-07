@@ -31,26 +31,47 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
-    --paper-bg: #141311;
-    --paper-card: #1e1c19;
-    --paper-glass: rgba(30, 28, 25, 0.94);
-    --paper-muted: #26231f;
-    --map-canvas: #1c1a17;
-    --cinema-surface: #181614;
-    --cinema-toast: rgba(24, 22, 20, 0.94);
-    --scrim-dark: rgba(12, 11, 10, 0.88);
-    --ink-primary: #f5f2eb;
-    --ink-secondary: #c4bdb2;
-    --ink-muted: #938b80;
-    --line-soft: #312d27;
-    --accent-pine: #52b788;
+  :root:not([data-theme="light"]) {
+    --paper-bg: #0b0f17;
+    --paper-card: #131926;
+    --paper-glass: rgba(19, 25, 38, 0.94);
+    --paper-muted: #1b2333;
+    --map-canvas: #0f1520;
+    --cinema-surface: #0b0f17;
+    --cinema-toast: rgba(11, 15, 23, 0.94);
+    --scrim-dark: rgba(7, 10, 16, 0.88);
+    --ink-primary: #f1f5f9;
+    --ink-secondary: #cbd5e1;
+    --ink-muted: #94a3b8;
+    --line-soft: #263147;
+    --accent-pine: #38bdf8;
     --accent-amber: #f59e0b;
     --accent-amber-bg: rgba(245, 158, 11, 0.16);
-    --accent-pine-bg: rgba(82, 183, 136, 0.16);
+    --accent-pine-bg: rgba(56, 189, 248, 0.16);
     --danger: #f87171;
     --danger-bg: rgba(248, 113, 113, 0.16);
   }
+}
+
+:root[data-theme="dark"] {
+  --paper-bg: #0b0f17;
+  --paper-card: #131926;
+  --paper-glass: rgba(19, 25, 38, 0.94);
+  --paper-muted: #1b2333;
+  --map-canvas: #0f1520;
+  --cinema-surface: #0b0f17;
+  --cinema-toast: rgba(11, 15, 23, 0.94);
+  --scrim-dark: rgba(7, 10, 16, 0.88);
+  --ink-primary: #f1f5f9;
+  --ink-secondary: #cbd5e1;
+  --ink-muted: #94a3b8;
+  --line-soft: #263147;
+  --accent-pine: #38bdf8;
+  --accent-amber: #f59e0b;
+  --accent-amber-bg: rgba(245, 158, 11, 0.16);
+  --accent-pine-bg: rgba(56, 189, 248, 0.16);
+  --danger: #f87171;
+  --danger-bg: rgba(248, 113, 113, 0.16);
 }
 
 ::selection {
@@ -96,6 +117,48 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+.workspace-sidebar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 35;
+  width: 100%;
+  border-top-left-radius: 20px;
+  border-top-right-radius: 20px;
+  box-shadow: 0 -8px 28px rgba(28, 25, 23, 0.14);
+  transition: height 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.workspace-sidebar[data-sheet="collapsed"] {
+  height: 112px;
+}
+
+.workspace-sidebar[data-sheet="half"] {
+  height: 52dvh;
+}
+
+.workspace-sidebar[data-sheet="full"] {
+  height: 84dvh;
+}
+
+@media (min-width: 768px) {
+  .workspace-sidebar {
+    position: static;
+    width: 340px;
+    height: 100% !important;
+    flex-shrink: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+}
+
+@media (min-width: 1024px) {
+  .workspace-sidebar {
+    width: 376px;
+  }
+}
+
 .memory-marker {
   display: flex;
   align-items: center;
@@ -132,6 +195,67 @@ body {
   height: 100%;
   object-fit: cover;
   display: block;
+}
+
+.user-location-dot {
+  position: relative;
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  background-color: #2563eb;
+  border: 3px solid #ffffff;
+  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.55);
+}
+
+.user-location-dot::after {
+  content: "";
+  position: absolute;
+  inset: -8px;
+  border-radius: 9999px;
+  background-color: rgba(37, 99, 235, 0.25);
+  animation: gps-pulse 2s ease-out infinite;
+}
+
+@keyframes gps-pulse {
+  0% {
+    transform: scale(0.7);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(1.7);
+    opacity: 0;
+  }
+}
+
+.holo-card {
+  position: relative;
+  transform-style: preserve-3d;
+  transition: transform 220ms ease, border-color 180ms ease, box-shadow 220ms ease;
+}
+
+.holo-card:hover {
+  transform: perspective(900px) rotateX(2deg) rotateY(-2deg) translateY(-2px);
+  box-shadow: 0 14px 32px rgba(28, 25, 23, 0.14);
+}
+
+.holo-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(
+    115deg,
+    transparent 20%,
+    rgba(56, 189, 248, 0.14) 45%,
+    rgba(245, 158, 11, 0.14) 55%,
+    transparent 80%
+  );
+  transition: opacity 220ms ease;
+}
+
+.holo-card:hover::after {
+  opacity: 1;
 }
 
 @media (prefers-reduced-motion: reduce) {

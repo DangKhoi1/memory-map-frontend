@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { ChevronLeft, ChevronRight, ImagePlus, Layers, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, ImagePlus, Layers, LocateFixed, X } from "lucide-react";
 import {
   formatDateDDMMYY,
   getGroupKey,
@@ -126,11 +126,19 @@ export function JourneyMap({
   const attachPhotoInputRef = useRef<HTMLInputElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markersRef = useRef<Map<string, maplibregl.Marker>>(new Map());
+  const userMarkerRef = useRef<maplibregl.Marker | null>(null);
   const styleReadyRef = useRef(false);
   const lastFittedCountRef = useRef(0);
 
-  const [mapMode, setMapMode] = useState<MapViewMode>("street");
+  const [mapMode, setMapMode] = useState<MapViewMode>(() => {
+    if (typeof window !== "undefined") {
+      const saved = window.localStorage.getItem("memory-map-default-mode");
+      if (saved === "street" || saved === "satellite") return saved;
+    }
+    return "street";
+  });
   const [mapError, setMapError] = useState<string | null>(null);
+  const [isLocating, setIsLocating] = useState(false);
   const [galleryIndex, setGalleryIndex] = useState(0);
   const [cardPos, setCardPos] = useState<{
     x: number;
@@ -240,7 +248,9 @@ export function JourneyMap({
                 getGroupKey(p) === targetGroupKey &&
                 (!hideDupRef.current || !p.isDuplicate)
             )
-            .sort((a, b) => a.capturedAtMs - b.capturedAtMs)
+            .sort(
+              (a, b) => (a.sortOrder ?? a.capturedAtMs) - (b.sortOrder ?? b.capturedAtMs)
+            )
         : [];
 
       routeSource.setData({
@@ -271,8 +281,20 @@ export function JourneyMap({
 
     const pt = map.project([target.longitude, target.latitude]);
     const rect = container.getBoundingClientRect();
+    const isMobile = rect.width < 640;
+
+    if (isMobile) {
+      setCardPos({
+        x: 12,
+        y: 62,
+        flipLeft: false,
+        flipUp: false,
+      });
+      return;
+    }
+
     const cardW = 248;
-    const cardH = 228;
+    const cardH = 256;
     const flipLeft = pt.x + cardW + 40 > rect.width;
     const flipUp = pt.y + cardH + 92 > rect.height;
 
@@ -362,6 +384,8 @@ export function JourneyMap({
       resizeObserver.disconnect();
       markersRef.current.forEach((marker) => marker.remove());
       markersRef.current.clear();
+      userMarkerRef.current?.remove();
+      userMarkerRef.current = null;
       try {
         map.remove();
       } catch {
@@ -484,6 +508,54 @@ export function JourneyMap({
     updateAnchoredCardPosition();
   }, [activePhotoId, photos, updateAnchoredCardPosition]);
 
+  const handleLocateMe = useCallback(() => {
+    const map = mapRef.current;
+    if (!map) return;
+
+    if (!navigator.geolocation) {
+      setMapError("Trình duyệt không hỗ trợ định vị GPS.");
+      return;
+    }
+
+    setIsLocating(true);
+    setMapError(null);
+
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setIsLocating(false);
+        const { latitude, longitude } = pos.coords;
+
+        if (!userMarkerRef.current) {
+          const dot = document.createElement("div");
+          dot.className = "user-location-dot";
+          dot.title = "Vị trí hiện tại của bạn";
+          userMarkerRef.current = new maplibregl.Marker({ element: dot })
+            .setLngLat([longitude, latitude])
+            .addTo(map);
+        } else {
+          userMarkerRef.current.setLngLat([longitude, latitude]);
+        }
+
+        map.flyTo({
+          center: [longitude, latitude],
+          zoom: 15,
+          duration: 800,
+        });
+      },
+      (err) => {
+        setIsLocating(false);
+        if (err.code === err.PERMISSION_DENIED) {
+          setMapError("Bạn chưa cấp quyền truy cập vị trí cho trình duyệt.");
+        } else if (err.code === err.TIMEOUT) {
+          setMapError("Hết thời gian chờ lấy vị trí. Hãy thử bấm lại.");
+        } else {
+          setMapError("Không xác định được vị trí hiện tại.");
+        }
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 }
+    );
+  }, []);
+
   const activePhoto = activePhotoId ? photos.find((p) => p.id === activePhotoId) ?? null : null;
   const activeGallery = activePhoto
     ? activePhoto.galleryUrls && activePhoto.galleryUrls.length > 0
@@ -527,14 +599,28 @@ export function JourneyMap({
         </button>
       </div>
 
-      {/* Thẻ chi tiết ảnh hiển thị ngay kế bên điểm ảnh đang chọn (đã giới hạn trong vùng an toàn) */}
+      {/* Nút định vị vị trí đang đứng (ngay dưới cụm Zoom góc trên phải) */}
+      <button
+        type="button"
+        disabled={isLocating}
+        onClick={handleLocateMe}
+        title="Định vị vị trí đang đứng"
+        aria-label="Định vị vị trí đang đứng"
+        className="absolute top-[76px] right-2.5 z-20 flex h-[29px] w-[29px] cursor-pointer items-center justify-center rounded bg-[var(--paper-card)] text-[var(--ink-primary)] shadow-md transition-colors hover:bg-[var(--paper-muted)] disabled:opacity-60"
+      >
+        <LocateFixed
+          className={`h-4 w-4 ${isLocating ? "animate-pulse text-[var(--accent-amber)]" : "text-[var(--accent-pine)]"}`}
+        />
+      </button>
+
+      {/* Thẻ chi tiết ảnh: trên mobile neo gọn phía trên, trên PC bám theo điểm ảnh */}
       {activePhoto && cardPos && !pinTargetLabel && (
         <div
           style={{
             left: `${cardPos.x}px`,
             top: `${cardPos.y}px`,
           }}
-          className="absolute z-25 w-[248px] max-w-[calc(100%-24px)] overflow-hidden rounded-2xl bg-[var(--paper-glass)] shadow-xl backdrop-blur-md"
+          className="absolute z-25 w-[calc(100%-24px)] max-w-[320px] overflow-hidden rounded-2xl bg-[var(--paper-glass)] shadow-xl backdrop-blur-md sm:w-[248px]"
         >
           <input
             ref={attachPhotoInputRef}
@@ -624,6 +710,8 @@ export function JourneyMap({
             )}
             <div className="mb-1.5 flex items-center gap-1.5">
               <input
+                id="map-card-group-name"
+                name="groupName"
                 type="text"
                 value={activePhoto.groupName ?? "Chuyến đi chính"}
                 onChange={(e) => onUpdateGroupName(activePhoto.id, e.target.value)}
@@ -636,6 +724,8 @@ export function JourneyMap({
               </span>
             </div>
             <input
+              id="map-card-caption"
+              name="caption"
               type="text"
               value={activePhoto.caption ?? ""}
               placeholder="Thêm chú thích kỷ niệm…"
@@ -644,6 +734,8 @@ export function JourneyMap({
             />
             <div className="mt-1.5 flex min-w-0 items-center justify-between gap-2 text-[11px] text-[var(--ink-secondary)]">
               <select
+                id="map-card-category"
+                name="category"
                 value={activePhoto.category ?? "travel"}
                 onChange={(e) =>
                   onUpdateCategory(activePhoto.id, e.target.value as PlaceCategory)
