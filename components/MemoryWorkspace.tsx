@@ -263,9 +263,19 @@ export function MemoryWorkspace({ tripId }: { tripId: string }) {
 
     setIsImporting(false);
     if (fileInputRef.current) fileInputRef.current.value = "";
+    const missingGpsCount = parsedAll.filter(
+      (p) => p.latitude === null || p.longitude === null
+    ).length;
+    const details: string[] = [];
+    if (auto && auto.duplicateCount > 0) {
+      details.push(`tự ẩn ${auto.duplicateCount} ảnh trùng`);
+    }
+    if (missingGpsCount > 0) {
+      details.push(`${missingGpsCount} ảnh chưa có GPS`);
+    }
     showToast(
-      auto && auto.duplicateCount > 0
-        ? `Đã thêm ${parsedAll.length} ảnh (tự ẩn ${auto.duplicateCount} ảnh trùng).`
+      details.length > 0
+        ? `Đã thêm ${parsedAll.length} ảnh (${details.join(", ")}).`
         : `Đã thêm ${parsedAll.length} ảnh vào hành trình.`
     );
   }
@@ -867,7 +877,7 @@ export function MemoryWorkspace({ tripId }: { tripId: string }) {
                                       </div>
 
                                       {group.items.length > 1 && (
-                                        <div className="flex shrink-0 flex-col opacity-0 transition-opacity group-hover:opacity-100">
+                                        <div className="flex shrink-0 flex-col opacity-80 transition-opacity focus-within:opacity-100 sm:opacity-0 sm:group-hover:opacity-100">
                                           <button
                                             type="button"
                                             disabled={itemIdx === 0}
@@ -903,7 +913,7 @@ export function MemoryWorkspace({ tripId }: { tripId: string }) {
                                           e.stopPropagation();
                                           void handleDeletePhoto(photo.id);
                                         }}
-                                        className="shrink-0 cursor-pointer rounded p-1 text-[var(--ink-muted)] opacity-0 transition-opacity group-hover:opacity-100 hover:bg-[var(--danger-bg)] hover:text-[var(--danger)]"
+                                        className="shrink-0 cursor-pointer rounded p-1 text-[var(--ink-muted)] opacity-80 transition-opacity hover:bg-[var(--danger-bg)] hover:text-[var(--danger)] focus:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
                                         title="Xóa"
                                         aria-label="Xóa điểm"
                                       >

@@ -20,6 +20,7 @@ interface StoryPlayerProps {
   currentIndex: number;
   onChangeIndex: (idx: number) => void;
   onClose: () => void;
+  variant?: "modal" | "page";
 }
 
 export function StoryPlayer({
@@ -28,6 +29,7 @@ export function StoryPlayer({
   currentIndex,
   onChangeIndex,
   onClose,
+  variant = "modal",
 }: StoryPlayerProps) {
   const [isPlaying, setIsPlaying] = useState(true);
   const [musicOn, setMusicOn] = useState(true);
@@ -70,7 +72,13 @@ export function StoryPlayer({
   if (!current) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--scrim-dark)] p-0 backdrop-blur-sm sm:p-4">
+    <div
+      className={
+        variant === "page"
+          ? "flex w-full flex-1 items-center justify-center p-0 sm:p-4"
+          : "fixed inset-0 z-50 flex items-center justify-center bg-[var(--scrim-dark)] p-0 backdrop-blur-sm sm:p-4"
+      }
+    >
       <div className="relative flex h-dvh w-full flex-col overflow-hidden bg-[var(--cinema-surface)] text-[var(--on-accent)] shadow-2xl sm:h-full sm:max-h-[820px] sm:max-w-[440px] sm:rounded-3xl">
         {/* Thanh tiến độ các điểm dừng */}
         <div className="flex gap-1 px-4 pt-4">

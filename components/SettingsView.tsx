@@ -42,11 +42,7 @@ export function SettingsView() {
     setMessage(`Đã đặt bán kính làm mờ vùng nhà là ${km} km.`);
   }
 
-  async function handleWipeAllData() {
-    if (!confirmClear) {
-      setConfirmClear(true);
-      return;
-    }
+  async function handleConfirmWipeAllData() {
     await db.transaction("rw", db.trips, db.photos, db.settings, async () => {
       await db.photos.clear();
       await db.trips.clear();
@@ -143,13 +139,41 @@ export function SettingsView() {
           <p className="mt-1 text-xs text-[var(--ink-muted)]">
             Xóa sạch mọi hành trình và ảnh thu nhỏ khỏi IndexedDB trên máy này.
           </p>
-          <button
-            type="button"
-            onClick={() => void handleWipeAllData()}
-            className="mt-3 cursor-pointer rounded-xl bg-[var(--danger-bg)] px-4 py-2 text-xs font-semibold text-[var(--danger)]"
-          >
-            {confirmClear ? "Bấm lần nữa để xác nhận xóa hết" : "Xóa tất cả dữ liệu"}
-          </button>
+          {!confirmClear ? (
+            <button
+              type="button"
+              onClick={() => setConfirmClear(true)}
+              className="mt-3 cursor-pointer rounded-xl bg-[var(--danger-bg)] px-4 py-2 text-xs font-semibold text-[var(--danger)]"
+            >
+              Xóa tất cả dữ liệu
+            </button>
+          ) : (
+            <div className="mt-3 rounded-xl border border-[var(--danger)]/30 bg-[var(--danger-bg)] p-3.5">
+              <p className="text-xs font-semibold text-[var(--danger)]">
+                Bạn chắc chắn muốn xóa toàn bộ dữ liệu?
+              </p>
+              <p className="mt-1 text-xs leading-relaxed text-[var(--ink-secondary)]">
+                Thao tác này sẽ xóa vĩnh viễn tất cả hành trình, địa điểm, ảnh thu nhỏ và cài đặt
+                đã lưu trong trình duyệt này (không thể hoàn tác nếu chưa sao lưu JSON).
+              </p>
+              <div className="mt-3 flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setConfirmClear(false)}
+                  className="cursor-pointer rounded-lg border border-[var(--line-soft)] bg-[var(--paper-card)] px-3 py-1.5 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--paper-muted)]"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleConfirmWipeAllData()}
+                  className="cursor-pointer rounded-lg bg-[var(--danger)] px-3 py-1.5 text-xs font-semibold text-[var(--on-accent)]"
+                >
+                  Xác nhận xóa hết
+                </button>
+              </div>
+            </div>
+          )}
         </section>
 
         {message && (

@@ -29,6 +29,7 @@ interface ShareExportPanelProps {
   onTogglePrivacyBlur: (enabled: boolean) => void;
   onRestored: () => Promise<void>;
   onClose: () => void;
+  variant?: "modal" | "page";
 }
 
 export function ShareExportPanel({
@@ -38,6 +39,7 @@ export function ShareExportPanel({
   onTogglePrivacyBlur,
   onRestored,
   onClose,
+  variant = "modal",
 }: ShareExportPanelProps) {
   const [isExportingPng, setIsExportingPng] = useState(false);
   const [isExportingVideo, setIsExportingVideo] = useState(false);
@@ -123,9 +125,23 @@ export function ShareExportPanel({
     }
   }
 
+  const isPage = variant === "page";
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--scrim-dark)] p-4 backdrop-blur-xs">
-      <div className="flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl bg-[var(--paper-card)] text-[var(--ink-primary)] shadow-2xl">
+    <div
+      className={
+        isPage
+          ? "mx-auto w-full max-w-2xl px-4 pb-10"
+          : "fixed inset-0 z-50 flex items-center justify-center bg-[var(--scrim-dark)] p-4 backdrop-blur-xs"
+      }
+    >
+      <div
+        className={
+          isPage
+            ? "flex w-full flex-col overflow-hidden rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] text-[var(--ink-primary)] shadow-sm"
+            : "flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl bg-[var(--paper-card)] text-[var(--ink-primary)] shadow-2xl"
+        }
+      >
         <header className="flex items-center justify-between border-b border-[var(--line-soft)] px-5 py-4">
           <div>
             <h2 className="text-lg font-bold">Tổng kết &amp; Chia sẻ hành trình</h2>
@@ -133,14 +149,16 @@ export function ShareExportPanel({
               Xuất ảnh tổng kết, video dọc 9:16 hoặc sao lưu dữ liệu
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-[var(--ink-muted)] hover:bg-[var(--paper-muted)]"
-            aria-label="Đóng"
-          >
-            <X className="h-4 w-4" />
-          </button>
+          {!isPage && (
+            <button
+              type="button"
+              onClick={onClose}
+              className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-[var(--ink-muted)] hover:bg-[var(--paper-muted)]"
+              aria-label="Đóng"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
         </header>
 
         <div className="flex flex-1 flex-col gap-5 overflow-y-auto p-5">

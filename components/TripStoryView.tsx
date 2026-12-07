@@ -33,7 +33,7 @@ export function TripStoryView({ tripId }: { tripId: string }) {
 
   if (!loaded) {
     return (
-      <div className="flex min-h-dvh items-center justify-center bg-[#0b0f17] text-sm text-slate-400">
+      <div className="flex min-h-dvh items-center justify-center bg-[var(--paper-bg)] text-sm text-[var(--ink-muted)]">
         Đang chuẩn bị trình chiếu…
       </div>
     );
@@ -41,11 +41,11 @@ export function TripStoryView({ tripId }: { tripId: string }) {
 
   if (slides.length === 0) {
     return (
-      <div className="flex min-h-dvh flex-col items-center justify-center gap-3 bg-[#0b0f17] px-4 text-center text-slate-100">
+      <div className="flex min-h-dvh flex-col items-center justify-center gap-3 bg-[var(--paper-bg)] px-4 text-center text-[var(--ink-primary)]">
         <p className="text-sm font-medium">Chưa có ảnh nào để kể chuyện trong hành trình này.</p>
         <Link
           href={`/trips/${tripId}`}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-sky-400 px-4 py-2 text-xs font-semibold text-slate-950"
+          className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent-pine)] px-4 py-2 text-xs font-semibold text-[var(--on-accent)]"
         >
           <ArrowLeft className="h-4 w-4" />
           Quay lại bản đồ
@@ -99,18 +99,29 @@ export function TripStoryView({ tripId }: { tripId: string }) {
   }
 
   return (
-    <div className="relative min-h-dvh bg-[#0b0f17]">
-      <button
-        type="button"
-        onClick={() => setCleanRecordMode(true)}
-        className="fixed top-4 right-4 z-[60] inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-amber-500 px-3 py-1.5 text-xs font-semibold text-slate-950 shadow-lg hover:bg-amber-400"
-        title="Ẩn toàn bộ nút bấm để quay màn hình dọc 9:16"
-      >
-        <Video className="h-3.5 w-3.5" />
-        Quay màn hình sạch
-      </button>
+    <div className="flex min-h-dvh flex-col bg-[var(--cinema-surface)]">
+      <header className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-3">
+        <Link
+          href={`/trips/${tripId}`}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-semibold text-[var(--on-accent)] hover:bg-white/15"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+          Quay lại bản đồ
+        </Link>
+
+        <button
+          type="button"
+          onClick={() => setCleanRecordMode(true)}
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[var(--accent-amber)] px-3 py-1.5 text-xs font-semibold text-[var(--on-accent)] shadow-lg hover:opacity-95"
+          title="Ẩn toàn bộ nút bấm để quay màn hình dọc 9:16"
+        >
+          <Video className="h-3.5 w-3.5" />
+          Quay màn hình sạch
+        </button>
+      </header>
 
       <StoryPlayer
+        variant="page"
         tripTitle={title}
         slides={slides}
         currentIndex={index}
