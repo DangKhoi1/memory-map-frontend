@@ -51,7 +51,7 @@ export default function StoryPickerPage() {
     <div className="relative flex min-h-dvh flex-col overflow-hidden bg-[#081224] text-white">
       <SeaAtmosphereCanvas swell={0.5} className="opacity-65" />
 
-      <header className="relative z-10 border-b border-white/10 bg-[#07101f]/48 px-4 py-3.5 backdrop-blur-[22px] sm:px-6">
+      <header className="relative z-10 border-b border-white/10 bg-[#07101f]/82 px-4 pt-[max(0.875rem,env(safe-area-inset-top))] pb-3.5 backdrop-blur-sm sm:px-6 sm:py-3.5">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <Link

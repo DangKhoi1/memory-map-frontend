@@ -1160,7 +1160,7 @@ export function MemoryWorkspace({ tripId }: { tripId: string }) {
           />
 
           {locatedPhotos.length > 0 && !pinTarget && (
-            <div className="pointer-events-none absolute top-[58px] left-4 z-20 inline-flex items-center gap-2.5 rounded-full border border-[var(--line-soft)] bg-[var(--paper-glass)] px-3.5 py-1.5 text-xs font-medium text-[var(--ink-primary)] shadow-md backdrop-blur-[22px] tabular-nums">
+            <div className="pointer-events-none absolute top-[58px] left-4 z-20 inline-flex items-center gap-2.5 rounded-full border border-[var(--line-soft)] bg-[var(--paper-glass)] px-3.5 py-1.5 text-xs font-medium text-[var(--ink-primary)] shadow-md backdrop-blur-sm tabular-nums">
               <span>{hierarchy.length} ngày</span>
               <span className="opacity-35" aria-hidden="true">
                 ·
@@ -1181,7 +1181,7 @@ export function MemoryWorkspace({ tripId }: { tripId: string }) {
             <button
               type="button"
               onClick={() => setPinTarget(null)}
-              className="absolute top-14 left-1/2 z-30 -translate-x-1/2 cursor-pointer rounded-full border border-[var(--line-soft)] bg-[var(--paper-glass)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ink-primary)] shadow-md backdrop-blur-[22px] hover:bg-[var(--paper-muted)]"
+              className="absolute top-14 left-1/2 z-30 -translate-x-1/2 cursor-pointer rounded-full border border-[var(--line-soft)] bg-[var(--paper-glass)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ink-primary)] shadow-md backdrop-blur-sm hover:bg-[var(--paper-muted)]"
             >
               Hủy gắn vị trí
             </button>

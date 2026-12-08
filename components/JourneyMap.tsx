@@ -676,7 +676,7 @@ export function JourneyMap({
       <div ref={containerRef} className="h-full w-full" />
 
       {/* Nút chuyển qua lại giữa Bản đồ bình thường và Bản đồ thực (Vệ tinh) */}
-      <div className="absolute top-4 left-4 z-20 inline-flex items-center gap-1 rounded-xl border border-[var(--line-soft)] bg-[var(--paper-glass)] p-1 shadow-md backdrop-blur-[22px]">
+      <div className="absolute top-4 left-4 z-20 inline-flex items-center gap-1 rounded-xl border border-[var(--line-soft)] bg-[var(--paper-glass)] p-1 shadow-md backdrop-blur-sm">
         <Layers className="ml-2 h-3.5 w-3.5 text-[var(--ink-muted)]" />
         <button
           type="button"
