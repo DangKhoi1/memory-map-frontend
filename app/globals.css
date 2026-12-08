@@ -97,6 +97,16 @@ body {
   color: var(--ink-primary);
   font-family: var(--font-sans);
   caret-color: var(--accent-pine);
+  -webkit-text-size-adjust: 100%;
+  touch-action: manipulation;
+}
+
+@media (max-width: 767px) {
+  input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
 }
 
 ::-webkit-scrollbar {
@@ -124,6 +134,7 @@ body {
   bottom: 0;
   z-index: 35;
   width: 100%;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
   border-top-left-radius: 20px;
   border-top-right-radius: 20px;
   box-shadow: 0 -8px 28px rgba(28, 25, 23, 0.14);
@@ -131,7 +142,7 @@ body {
 }
 
 .workspace-sidebar[data-sheet="collapsed"] {
-  height: 112px;
+  height: calc(114px + env(safe-area-inset-bottom, 0px));
 }
 
 .workspace-sidebar[data-sheet="half"] {

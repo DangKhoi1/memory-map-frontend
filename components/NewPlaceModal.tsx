@@ -81,7 +81,7 @@ export function NewPlaceModal({
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--scrim-dark)] p-4 backdrop-blur-xs">
       <form
         onSubmit={(e) => void handleSubmit(e)}
-        className="flex max-h-[90vh] w-full max-w-md flex-col overflow-hidden rounded-2xl bg-[var(--paper-card)] text-[var(--ink-primary)] shadow-2xl"
+        className="flex max-h-[90dvh] w-full max-w-md flex-col overflow-hidden rounded-2xl bg-[var(--paper-card)] text-[var(--ink-primary)] shadow-2xl"
       >
         <header className="flex items-center justify-between border-b border-[var(--line-soft)] px-4 py-3">
           <div className="min-w-0">

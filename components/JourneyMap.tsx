@@ -326,7 +326,7 @@ export function JourneyMap({
     if (isMobile) {
       setCardPos({
         x: 12,
-        y: 62,
+        y: 102,
         flipLeft: false,
         flipUp: false,
       });

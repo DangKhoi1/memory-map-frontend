@@ -91,7 +91,7 @@ export function TripWizardModal({ onClose, onCreated }: TripWizardModalProps) {
       onClick={() => !parsing && !saving && onClose()}
     >
       <div
-        className="w-full max-w-md rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] p-5 text-[var(--ink-primary)] shadow-2xl"
+        className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] p-5 text-[var(--ink-primary)] shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-[var(--line-soft)] pb-3">

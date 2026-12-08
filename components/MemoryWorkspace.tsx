@@ -508,7 +508,7 @@ export function MemoryWorkspace({ tripId }: { tripId: string }) {
   return (
     <div className="flex h-dvh w-full flex-col overflow-hidden bg-[var(--paper-bg)] text-[var(--ink-primary)]">
       {/* Thanh trên cùng */}
-      <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--line-soft)] bg-[var(--paper-card)] px-3 py-2.5 sm:flex-nowrap sm:px-4">
+      <header className="flex shrink-0 flex-nowrap items-center justify-between gap-2 border-b border-[var(--line-soft)] bg-[var(--paper-card)] px-3 pt-[max(0.625rem,env(safe-area-inset-top))] pb-2.5 sm:px-4 sm:pt-2.5">
         <div className="flex min-w-0 flex-1 items-center gap-2">
           <Link
             href="/trips"
@@ -1188,13 +1188,13 @@ export function MemoryWorkspace({ tripId }: { tripId: string }) {
           )}
 
           {toast && (
-            <div className="pointer-events-none absolute top-4 right-14 z-30 rounded-xl bg-[var(--cinema-toast)] px-3.5 py-2 text-xs font-medium text-[var(--on-accent)] shadow-lg">
+            <div className="pointer-events-none absolute top-4 right-14 z-30 max-w-[calc(100vw-80px)] rounded-xl bg-[var(--cinema-toast)] px-3.5 py-2 text-xs font-medium text-[var(--on-accent)] shadow-lg">
               {toast}
             </div>
           )}
 
           {locatedPhotos.length > 0 && (
-            <div className="absolute right-3 bottom-[124px] left-3 z-20 mx-auto flex max-w-2xl items-center gap-3 rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-glass)] px-3.5 py-2.5 shadow-lg backdrop-blur-[22px] md:right-4 md:bottom-4 md:left-4 md:px-4 md:py-3">
+            <div className="absolute right-3 bottom-[calc(124px+env(safe-area-inset-bottom,0px))] left-3 z-20 mx-auto flex max-w-2xl items-center gap-3 rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-glass)] px-3.5 py-2.5 shadow-lg backdrop-blur-[22px] md:right-4 md:bottom-4 md:left-4 md:px-4 md:py-3">
               <button
                 type="button"
                 onClick={() => setIsPlaying((prev) => !prev)}
