@@ -508,7 +508,7 @@ export function MemoryWorkspace({ tripId }: { tripId: string }) {
   return (
     <div className="flex h-dvh w-full flex-col overflow-hidden bg-[var(--paper-bg)] text-[var(--ink-primary)]">
       {/* Thanh trên cùng */}
-      <header className="flex shrink-0 flex-nowrap items-center justify-between gap-2 border-b border-[var(--line-soft)] bg-[var(--paper-card)] px-3 pt-[max(0.625rem,env(safe-area-inset-top))] pb-2.5 sm:px-4 sm:pt-2.5">
+      <header className="flex shrink-0 flex-nowrap items-center justify-between gap-2 border-b border-[var(--line-soft)] bg-[var(--paper-card)] px-3 py-2.5 sm:px-4">
         <div className="flex min-w-0 flex-1 items-center gap-2">
           <Link
             href="/trips"
@@ -797,8 +797,8 @@ export function MemoryWorkspace({ tripId }: { tripId: string }) {
               void importFiles(e.dataTransfer.files);
             }}
             className={`flex-1 overflow-y-auto px-3.5 py-3 transition-colors ${
-              isDragging ? "bg-[var(--accent-pine-bg)]" : ""
-            }`}
+              sheetState === "collapsed" ? "hidden md:block" : ""
+            } ${isDragging ? "bg-[var(--accent-pine-bg)]" : ""}`}
           >
             {!isLoaded ? (
               <p className="py-8 text-center text-xs text-[var(--ink-muted)]">
