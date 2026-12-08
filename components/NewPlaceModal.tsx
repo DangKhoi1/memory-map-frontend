@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { ImagePlus, MapPin, X } from "lucide-react";
-import { formatDateDDMMYY, PLACE_CATEGORIES, type PlaceCategory } from "@/lib/db";
+import { formatDateDDMMYY, PLACE_CATEGORIES, toIsoDate, type PlaceCategory } from "@/lib/db";
 import { parsePhotoForMemoryMap } from "@/lib/exifReader";
 import { lookupVietnamProvince } from "@/lib/provinces";
 import { TailwindDatePicker } from "./TailwindDatePicker";
@@ -26,14 +26,6 @@ interface NewPlaceModalProps {
   onCancel: () => void;
 }
 
-function toIsoDate(ms: number): string {
-  const d = new Date(ms);
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
-}
-
 export function NewPlaceModal({
   latitude,
   longitude,
@@ -44,7 +36,7 @@ export function NewPlaceModal({
   onCancel,
 }: NewPlaceModalProps) {
   const [placeName, setPlaceName] = useState("");
-  const [dateIso, setDateIso] = useState(defaultDateIso ?? toIsoDate(Date.now()));
+  const [dateIso, setDateIso] = useState(() => defaultDateIso ?? toIsoDate(Date.now()));
   const [groupName, setGroupName] = useState(defaultGroupName ?? "Mục mới");
   const [category, setCategory] = useState<PlaceCategory>("travel");
   const [caption, setCaption] = useState("");
@@ -54,7 +46,7 @@ export function NewPlaceModal({
 
   const fileRef = useRef<HTMLInputElement>(null);
   const province = lookupVietnamProvince(latitude, longitude);
-  const parsedDateMs = new Date(`${dateIso}T12:00:00`).getTime() || Date.now();
+  const parsedDateMs = new Date(`${dateIso}T12:00:00`).getTime();
 
   async function handleAttachPhoto(file: File | null) {
     if (!file) return;
@@ -74,7 +66,7 @@ export function NewPlaceModal({
       await onSave({
         placeName: placeName.trim(),
         groupName: groupName.trim(),
-        dateMs: parsedDateMs,
+        dateMs: Number.isNaN(parsedDateMs) ? Date.now() : parsedDateMs,
         category,
         caption: caption.trim(),
         thumbnailUrl: thumbUrl,

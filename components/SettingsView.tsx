@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { ArrowLeft, Map, ShieldCheck, Trash2 } from "lucide-react";
 import { db } from "@/lib/db";
@@ -8,38 +8,49 @@ import { ThemeToggle } from "./ThemeToggle";
 
 const DEFAULT_MAP_MODE_KEY = "memory-map-default-mode";
 const DEFAULT_BLUR_RADIUS_KEY = "memory-map-default-blur-km";
+const SETTINGS_EVENT = "memory-map-settings-change";
+
+function subscribeSettings(callback: () => void): () => void {
+  window.addEventListener(SETTINGS_EVENT, callback);
+  window.addEventListener("storage", callback);
+  return () => {
+    window.removeEventListener(SETTINGS_EVENT, callback);
+    window.removeEventListener("storage", callback);
+  };
+}
+
+function getMapModeSnapshot(): "street" | "satellite" {
+  const saved = window.localStorage.getItem(DEFAULT_MAP_MODE_KEY);
+  return saved === "satellite" ? "satellite" : "street";
+}
+
+function getBlurKmSnapshot(): number {
+  const saved = Number(window.localStorage.getItem(DEFAULT_BLUR_RADIUS_KEY));
+  return saved === 0.5 || saved === 1 || saved === 2 ? saved : 1;
+}
 
 export function SettingsView() {
-  const [mapMode, setMapMode] = useState<"street" | "satellite">("street");
-  const [blurKm, setBlurKm] = useState<number>(1);
+  const mapMode = useSyncExternalStore(subscribeSettings, getMapModeSnapshot, () => "street" as const);
+  const blurKm = useSyncExternalStore(subscribeSettings, getBlurKmSnapshot, () => 1);
   const [confirmClear, setConfirmClear] = useState(false);
+  const [mapSaved, setMapSaved] = useState<string | null>(null);
+  const [blurSaved, setBlurSaved] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
-  useEffect(() => {
-    const savedMode = window.localStorage.getItem(DEFAULT_MAP_MODE_KEY);
-    if (savedMode === "street" || savedMode === "satellite") {
-      setMapMode(savedMode);
-    }
-    const savedBlur = Number(window.localStorage.getItem(DEFAULT_BLUR_RADIUS_KEY));
-    if (savedBlur === 0.5 || savedBlur === 1 || savedBlur === 2) {
-      setBlurKm(savedBlur);
-    }
-  }, []);
-
   function handleChangeMapMode(mode: "street" | "satellite") {
-    setMapMode(mode);
     window.localStorage.setItem(DEFAULT_MAP_MODE_KEY, mode);
-    setMessage("Đã lưu kiểu bản đồ mặc định.");
+    window.dispatchEvent(new Event(SETTINGS_EVENT));
+    setMapSaved("Đã lưu");
   }
 
   async function handleChangeBlurKm(km: number) {
-    setBlurKm(km);
     window.localStorage.setItem(DEFAULT_BLUR_RADIUS_KEY, String(km));
+    window.dispatchEvent(new Event(SETTINGS_EVENT));
     const trips = await db.trips.toArray();
     if (trips.length > 0) {
       await db.trips.bulkPut(trips.map((t) => ({ ...t, blurRadiusKm: km })));
     }
-    setMessage(`Đã đặt bán kính làm mờ vùng nhà là ${km} km.`);
+    setBlurSaved(`Đã lưu (${km} km)`);
   }
 
   async function handleConfirmWipeAllData() {
@@ -72,9 +83,16 @@ export function SettingsView() {
 
       <main className="mx-auto flex max-w-2xl flex-col gap-4 px-4 py-6 sm:px-6">
         <section className="rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] p-4">
-          <div className="flex items-center gap-2 text-sm font-bold">
-            <Map className="h-4 w-4 text-[var(--accent-pine)]" />
-            Kiểu bản đồ mặc định
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-sm font-bold">
+              <Map className="h-4 w-4 text-[var(--accent-pine)]" />
+              Kiểu bản đồ mặc định
+            </div>
+            {mapSaved && (
+              <span className="rounded-full bg-[var(--accent-pine-bg)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--accent-pine)]">
+                {mapSaved}
+              </span>
+            )}
           </div>
           <p className="mt-1 text-xs text-[var(--ink-muted)]">
             Chọn lớp bản đồ Vietmap hiển thị đầu tiên khi mở hành trình.
@@ -106,9 +124,16 @@ export function SettingsView() {
         </section>
 
         <section className="rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] p-4">
-          <div className="flex items-center gap-2 text-sm font-bold">
-            <ShieldCheck className="h-4 w-4 text-[var(--accent-pine)]" />
-            Bán kính làm mờ quanh nhà
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-sm font-bold">
+              <ShieldCheck className="h-4 w-4 text-[var(--accent-pine)]" />
+              Bán kính làm mờ quanh nhà
+            </div>
+            {blurSaved && (
+              <span className="rounded-full bg-[var(--accent-pine-bg)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--accent-pine)] tabular-nums">
+                {blurSaved}
+              </span>
+            )}
           </div>
           <p className="mt-1 text-xs text-[var(--ink-muted)]">
             Ẩn các điểm chụp gần nhà khi tạo ảnh tổng kết hoặc chia sẻ.

@@ -1,14 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   AlertCircle,
   Calendar,
-  Compass,
   Film,
   MapPin,
+  MoreVertical,
   Plus,
   RotateCcw,
   Settings,
@@ -19,9 +20,9 @@ import {
   createTrip,
   deleteTripAndPhotos,
   formatDateDDMMYY,
-  getAllTrips,
-  getPhotosByTripId,
+  getTripLibraryData,
   savePhotosBatch,
+  type MemoryPhoto,
   type TripRecord,
 } from "@/lib/db";
 import { createSampleDalatTrip } from "@/lib/sampleTrip";
@@ -37,6 +38,63 @@ interface TripCardData {
   coverUrl: string | null;
 }
 
+const IOS_TIP_EVENT = "memory-map-ios-tip-change";
+
+function subscribeIosTip(callback: () => void): () => void {
+  window.addEventListener(IOS_TIP_EVENT, callback);
+  window.addEventListener("storage", callback);
+  return () => {
+    window.removeEventListener(IOS_TIP_EVENT, callback);
+    window.removeEventListener("storage", callback);
+  };
+}
+
+function getIosTipSnapshot(): boolean {
+  const ua = window.navigator.userAgent;
+  const isIos = /iPhone|iPad|iPod/i.test(ua);
+  const isStandalone =
+    window.matchMedia("(display-mode: standalone)").matches ||
+    ("standalone" in window.navigator &&
+      (window.navigator as Navigator & { standalone?: boolean }).standalone === true);
+  const dismissed = window.localStorage.getItem("memory-map-ios-tip-dismissed") === "1";
+  return isIos && !isStandalone && !dismissed;
+}
+
+function buildTripCards(
+  libraryData: Array<{ trip: TripRecord; photos: MemoryPhoto[] }>
+): TripCardData[] {
+  return libraryData.map(({ trip, photos }) => {
+    const active = photos.filter((p) => !p.isDuplicate);
+    const located = active.filter((p) => p.latitude !== null && p.longitude !== null);
+    const provinces = new Set(
+      active
+        .map((p) => p.provinceNew)
+        .filter((name): name is string => Boolean(name && name !== "Ngoài Việt Nam"))
+    );
+
+    let dateRange = formatDateDDMMYY(trip.createdAtMs);
+    if (active.length > 0) {
+      const first = formatDateDDMMYY(active[0].capturedAtMs);
+      const last = formatDateDDMMYY(active[active.length - 1].capturedAtMs);
+      dateRange = first === last ? first : `${first} – ${last}`;
+    }
+
+    const cover =
+      active.find((p) => p.storyUrl || p.thumbnailUrl)?.storyUrl ??
+      active.find((p) => p.thumbnailUrl)?.thumbnailUrl ??
+      null;
+
+    return {
+      trip,
+      photoCount: active.length,
+      locatedCount: located.length,
+      provinceCount: provinces.size,
+      dateRange,
+      coverUrl: cover,
+    };
+  });
+}
+
 export function TripsLibrary() {
   const router = useRouter();
   const [cards, setCards] = useState<TripCardData[]>([]);
@@ -44,64 +102,22 @@ export function TripsLibrary() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [wizardOpen, setWizardOpen] = useState(false);
-  const [showIosInstallTip, setShowIosInstallTip] = useState(false);
+  const [cardMenuId, setCardMenuId] = useState<string | null>(null);
+  const showIosInstallTip = useSyncExternalStore(
+    subscribeIosTip,
+    getIosTipSnapshot,
+    () => false
+  );
   const [pendingDeleteTrip, setPendingDeleteTrip] = useState<{ id: string; title: string } | null>(
     null
   );
   const [deletingTrip, setDeletingTrip] = useState(false);
 
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const ua = window.navigator.userAgent;
-    const isIos = /iPhone|iPad|iPod/i.test(ua);
-    const isStandalone =
-      window.matchMedia("(display-mode: standalone)").matches ||
-      ("standalone" in window.navigator &&
-        (window.navigator as Navigator & { standalone?: boolean }).standalone === true);
-    const dismissed = window.localStorage.getItem("memory-map-ios-tip-dismissed") === "1";
-    if (isIos && !isStandalone && !dismissed) {
-      setShowIosInstallTip(true);
-    }
-  }, []);
-
   const loadTrips = useCallback(async () => {
     setLoadError(null);
     try {
-      const trips = await getAllTrips();
-      const enriched = await Promise.all(
-        trips.map(async (trip) => {
-          const photos = await getPhotosByTripId(trip.id);
-          const active = photos.filter((p) => !p.isDuplicate);
-          const located = active.filter((p) => p.latitude !== null && p.longitude !== null);
-          const provinces = new Set(
-            active
-              .map((p) => p.provinceNew)
-              .filter((name): name is string => Boolean(name && name !== "Ngoài Việt Nam"))
-          );
-
-          let dateRange = formatDateDDMMYY(trip.createdAtMs);
-          if (active.length > 0) {
-            const first = formatDateDDMMYY(active[0].capturedAtMs);
-            const last = formatDateDDMMYY(active[active.length - 1].capturedAtMs);
-            dateRange = first === last ? first : `${first} – ${last}`;
-          }
-
-          const cover =
-            active.find((p) => p.storyUrl || p.thumbnailUrl)?.storyUrl ??
-            active.find((p) => p.thumbnailUrl)?.thumbnailUrl ??
-            null;
-
-          return {
-            trip,
-            photoCount: active.length,
-            locatedCount: located.length,
-            provinceCount: provinces.size,
-            dateRange,
-            coverUrl: cover,
-          };
-        })
-      );
-      setCards(enriched);
+      const libraryData = await getTripLibraryData();
+      setCards(buildTripCards(libraryData));
     } catch {
       setLoadError("Không thể tải danh sách hành trình từ trình duyệt.");
     } finally {
@@ -110,8 +126,41 @@ export function TripsLibrary() {
   }, []);
 
   useEffect(() => {
-    void loadTrips();
-  }, [loadTrips]);
+    let cancelled = false;
+    async function init() {
+      try {
+        const libraryData = await getTripLibraryData();
+        if (cancelled) return;
+        setCards(buildTripCards(libraryData));
+        setLoadError(null);
+      } catch {
+        if (cancelled) return;
+        setLoadError("Không thể tải danh sách hành trình từ trình duyệt.");
+      } finally {
+        if (!cancelled) setIsLoaded(true);
+      }
+    }
+    void init();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!cardMenuId) return;
+    function onPointerDown() {
+      setCardMenuId(null);
+    }
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") setCardMenuId(null);
+    }
+    document.addEventListener("mousedown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [cardMenuId]);
 
   useEffect(() => {
     if (!pendingDeleteTrip) return;
@@ -123,17 +172,6 @@ export function TripsLibrary() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [pendingDeleteTrip, deletingTrip]);
-
-  async function handleCreateNewTrip() {
-    if (creating) return;
-    setCreating(true);
-    try {
-      const trip = await createTrip(`Hành trình ${formatDateDDMMYY(Date.now())}`);
-      router.push(`/trips/${trip.id}`);
-    } finally {
-      setCreating(false);
-    }
-  }
 
   async function handleCreateSampleTrip() {
     if (creating) return;
@@ -170,9 +208,14 @@ export function TripsLibrary() {
       <header className="border-b border-[var(--line-soft)] bg-[var(--paper-card)] px-4 py-3 sm:px-6 sm:py-3.5">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2.5">
           <div className="flex min-w-0 items-center gap-2.5">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-pine)] text-[var(--on-accent)]">
-              <Compass className="h-5 w-5" />
-            </div>
+            <Image
+              src="/logo.png"
+              alt="Logo Bản đồ Ký ức"
+              width={36}
+              height={36}
+              className="h-9 w-9 shrink-0 rounded-xl border border-[var(--line-soft)] bg-white object-contain p-0.5 shadow-xs"
+              priority
+            />
             <div className="min-w-0">
               <h1 className="truncate text-base font-bold leading-tight">Thư viện hành trình</h1>
               <p className="hidden truncate text-xs text-[var(--ink-muted)] sm:block">
@@ -202,12 +245,11 @@ export function TripsLibrary() {
             <button
               type="button"
               disabled={creating}
-              onClick={() => void handleCreateSampleTrip()}
-              className="inline-flex h-8 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border border-[var(--line-soft)] bg-[var(--paper-bg)] px-2.5 text-xs font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--paper-muted)] disabled:opacity-50 sm:px-3"
+              onClick={() => setWizardOpen(true)}
+              className="hidden h-8 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg bg-[var(--accent-pine)] px-3 text-xs font-semibold text-[var(--on-accent)] transition-opacity hover:opacity-95 disabled:opacity-50 sm:inline-flex"
             >
-              <Sparkles className="h-3.5 w-3.5 text-[var(--accent-amber)]" />
-              <span className="sm:hidden">Mẫu Đà Lạt</span>
-              <span className="hidden sm:inline">Thêm chuyến Đà Lạt mẫu</span>
+              <Plus className="h-3.5 w-3.5" />
+              Hành trình mới
             </button>
           </div>
         </div>
@@ -250,8 +292,8 @@ export function TripsLibrary() {
                 <button
                   type="button"
                   onClick={() => {
-                    setShowIosInstallTip(false);
                     window.localStorage.setItem("memory-map-ios-tip-dismissed", "1");
+                    window.dispatchEvent(new Event(IOS_TIP_EVENT));
                   }}
                   className="shrink-0 cursor-pointer rounded-lg border border-[var(--line-soft)] px-2.5 py-1 font-semibold text-[var(--ink-muted)] hover:bg-[var(--paper-muted)]"
                 >
@@ -272,29 +314,24 @@ export function TripsLibrary() {
               </section>
             )}
 
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {/* Thẻ đầu tiên: Tạo hành trình mới */}
-              <button
-                type="button"
-                disabled={creating}
-                onClick={() => setWizardOpen(true)}
-                className="flex min-h-[220px] cursor-pointer flex-col items-center justify-center gap-2.5 rounded-2xl border-2 border-dashed border-[var(--line-soft)] bg-[var(--paper-card)] p-6 text-center transition-colors hover:border-[var(--accent-pine)] hover:bg-[var(--paper-muted)] disabled:opacity-60"
-              >
-                <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[var(--accent-pine-bg)] text-[var(--accent-pine)]">
-                  <Plus className="h-6 w-6" />
-                </div>
-                <div>
-                  <div className="text-sm font-bold text-[var(--ink-primary)]">Hành trình mới</div>
-                  <div className="mt-0.5 text-xs text-[var(--ink-muted)]">
-                    Tạo bản đồ riêng từ ảnh hoặc tự ghim điểm
-                  </div>
-                </div>
-              </button>
+            <button
+              type="button"
+              disabled={creating}
+              onClick={() => setWizardOpen(true)}
+              className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[var(--accent-pine)] px-4 py-3 text-sm font-semibold text-[var(--on-accent)] transition-opacity hover:opacity-95 disabled:opacity-60 sm:hidden"
+            >
+              <Plus className="h-4 w-4" />
+              Hành trình mới
+            </button>
 
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {cards.map((card) => (
                 <article
                   key={card.trip.id}
-                  onClick={() => router.push(`/trips/${card.trip.id}`)}
+                  onClick={() => {
+                    setCardMenuId(null);
+                    router.push(`/trips/${card.trip.id}`);
+                  }}
                   className="holo-card group relative flex min-h-[220px] cursor-pointer flex-col overflow-hidden rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] hover:border-[var(--accent-pine)]"
                 >
                   <div className="relative h-32 w-full bg-[var(--paper-muted)]">
@@ -310,15 +347,50 @@ export function TripsLibrary() {
                       </div>
                     )}
 
-                    <button
-                      type="button"
-                      onClick={(e) => requestDeleteTrip(card.trip.id, card.trip.title, e)}
-                      className="absolute top-2.5 right-2.5 flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-[var(--cinema-toast)] text-[var(--on-accent)] opacity-85 transition-opacity hover:bg-[var(--danger)] focus:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
-                      title={`Xóa hành trình "${card.trip.title}"`}
-                      aria-label={`Xóa hành trình ${card.trip.title}`}
+                    <div
+                      className="absolute top-2.5 right-2.5 z-10"
+                      onClick={(e) => e.stopPropagation()}
+                      onMouseDown={(e) => e.stopPropagation()}
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setCardMenuId((prev) => (prev === card.trip.id ? null : card.trip.id))
+                        }
+                        aria-label={`Menu cho ${card.trip.title}`}
+                        aria-expanded={cardMenuId === card.trip.id}
+                        className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-[var(--cinema-toast)] text-[var(--on-accent)] transition-opacity hover:opacity-95"
+                      >
+                        <MoreVertical className="h-4 w-4" />
+                      </button>
+
+                      {cardMenuId === card.trip.id && (
+                        <div
+                          role="menu"
+                          className="absolute top-full right-0 mt-1.5 w-40 rounded-xl border border-[var(--line-soft)] bg-[var(--paper-card)] p-1 text-xs shadow-xl"
+                        >
+                          <Link
+                            href={`/trips/${card.trip.id}/story`}
+                            onClick={() => setCardMenuId(null)}
+                            className="flex items-center gap-2 rounded-lg px-2.5 py-1.5 font-medium text-[var(--ink-primary)] hover:bg-[var(--paper-muted)]"
+                          >
+                            <Film className="h-3.5 w-3.5 text-[var(--accent-amber)]" />
+                            Xem Story
+                          </Link>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              setCardMenuId(null);
+                              requestDeleteTrip(card.trip.id, card.trip.title, e);
+                            }}
+                            className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-left font-semibold text-[var(--danger)] hover:bg-[var(--danger-bg)]"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            Xóa hành trình
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   </div>
 
                   <div className="flex flex-1 flex-col justify-between p-3.5">
@@ -342,6 +414,18 @@ export function TripsLibrary() {
                   </div>
                 </article>
               ))}
+            </div>
+
+            <div className="flex justify-center pt-2">
+              <button
+                type="button"
+                disabled={creating}
+                onClick={() => void handleCreateSampleTrip()}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[var(--line-soft)] bg-[var(--paper-card)] px-4 py-2 text-xs font-semibold text-[var(--ink-secondary)] transition-colors hover:bg-[var(--paper-muted)] hover:text-[var(--ink-primary)] disabled:opacity-50"
+              >
+                <Sparkles className="h-3.5 w-3.5 text-[var(--accent-amber)]" />
+                Thêm chuyến Đà Lạt mẫu để xem thử
+              </button>
             </div>
           </div>
         )}

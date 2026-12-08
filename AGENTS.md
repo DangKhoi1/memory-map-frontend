@@ -50,3 +50,26 @@ Before the final response, run one reporting pass. If candidates remain, run `np
 - **When to use:** Building or designing websites and new pages that look designed, not generated, or when the user explicitly names Hallmark. Never use it on an existing design unless the user names Hallmark (e.g., `/hallmark redesign <path>` or `audit <path>`).
 - **Setup & Usage:** Read `.agents/skills/hallmark/SKILL.md` before building a new page. Follow the Floor rules and Flow (`Pre-flight` -> `Ask once` -> `Shape` -> `Direction` -> `Build` -> `Sweep` with `node .agents/skills/hallmark/scripts/sloplint.mjs <output> --render`).
 - **Available verbs:** `<prompt>` (new page/component), `redesign <path>`, `audit <path>`.
+
+## Quy tắc rút kinh nghiệm (Tránh lặp lại lỗi đã mắc)
+
+1. **Không gọi `setState` đồng bộ trong `useEffect` (`react-hooks/set-state-in-effect`)**
+   - Khi đọc `localStorage`, `matchMedia`, hoặc `navigator` để khởi tạo UI (theme, cài đặt mặc định, gợi ý iOS), dùng `useSyncExternalStore` với `getServerSnapshot` an toàn cho SSR thay vì `useState` + `useEffect`.
+   - Khi tải dữ liệu bất đồng bộ (IndexedDB/Dexie) trong `useEffect`, định nghĩa `async function init()` bên trong `useEffect` với cờ `let cancelled = false`, và chỉ gọi `setState` sau `await`. Không gọi các hàm helper có `setState` đồng bộ trước `await` trực tiếp trong `useEffect`.
+   - Khi cần reset state theo props (ví dụ `galleryIndex` khi đổi `activePhotoId`, hoặc `viewYear`/`viewMonth` khi mở date picker), dùng derived state gắn với ID hoặc cập nhật ngay trong event handler (`onClick`) thay vì `useEffect`.
+
+2. **Không đụng `ref.current` hoặc hàm không thuần khiết trong render (`react-hooks/refs`, `react-hooks/purity`)**
+   - Không gán `someRef.current = value` trực tiếp trong thân component render; luôn đặt trong `useEffect` hoặc event handler.
+   - Trong cleanup của `useEffect`, sao chép `ref.current` vào biến cục bộ đầu effect nếu cần dùng lại khi unmount.
+   - Không gọi `Date.now()` hay `Math.random()` trực tiếp trong render; dùng lazy initializer `useState(() => ...)` hoặc tính trong event handler (`handleSubmit`).
+
+3. **Cấu hình `eslint.config.mjs` sạch thư mục sinh tự động**
+   - Luôn ignore `.test-dist/**`, `.agents/**`, và mọi thư mục build phụ trong `globalIgnores` để `npm run lint` chạy nhanh và không quét nhầm file biên dịch.
+
+4. **An toàn dữ liệu IndexedDB & tài nguyên trình duyệt**
+   - Khóa chính `id` của ảnh trong `db.photos` phải kèm `tripId` (`${tripId}::...`) để không bị ghi đè chéo khi cùng một file ảnh được thêm vào nhiều hành trình khác nhau.
+   - Tránh N+1 query khi tải thư viện hành trình: đọc `trips` và `photos` song song rồi gom nhóm theo `tripId` trong bộ nhớ.
+   - Debounce các thao tác ghi IndexedDB từ ô nhập liệu liên tục (như đổi tiêu đề hành trình) và luôn giải phóng tài nguyên (`bitmap.close()` trong `finally`, `clearTimeout` khi unmount).
+
+5. **Kiểm tra đầy đủ trước khi kết thúc**
+   - Luôn chạy `npm run lint`, `npx tsc --noEmit`, và `npm test` sau khi sửa code để phát hiện sớm lỗi React compiler/hooks, type, và logic.

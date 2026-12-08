@@ -36,6 +36,15 @@ export function formatDateTimeDDMMYY(input: number | Date): string {
   return `${formatDateDDMMYY(date)} ${hh}:${min}`;
 }
 
+export function toIsoDate(ms: number): string {
+  const d = new Date(ms);
+  if (Number.isNaN(d.getTime())) return "";
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
 export function getGroupKey(
   photo: Pick<MemoryPhoto, "capturedAtMs" | "dayKey" | "groupName">
 ): string {
@@ -163,6 +172,27 @@ export const db = new MemoryMapDatabase();
 
 export async function getAllTrips(): Promise<TripRecord[]> {
   return db.trips.orderBy("updatedAtMs").reverse().toArray();
+}
+
+export async function getTripLibraryData(): Promise<
+  Array<{ trip: TripRecord; photos: MemoryPhoto[] }>
+> {
+  const [trips, allPhotos] = await Promise.all([
+    db.trips.orderBy("updatedAtMs").reverse().toArray(),
+    db.photos.toArray(),
+  ]);
+  const byTrip = new Map<string, MemoryPhoto[]>();
+  for (const photo of allPhotos) {
+    const list = byTrip.get(photo.tripId) ?? [];
+    list.push(photo);
+    byTrip.set(photo.tripId, list);
+  }
+  return trips.map((trip) => {
+    const photos = (byTrip.get(trip.id) ?? []).sort(
+      (a, b) => (a.sortOrder ?? a.capturedAtMs) - (b.sortOrder ?? b.capturedAtMs)
+    );
+    return { trip, photos };
+  });
 }
 
 export async function getTripById(tripId: string): Promise<TripRecord | undefined> {

@@ -121,6 +121,89 @@
 5. P4 — story, summary/export và settings.
 6. P5 — rà responsive/accessibility và hoàn thiện xuyên suốt.
 
+## Phương án bố cục và sắp xếp nút
+
+### Nguyên tắc phân cấp hành động
+
+- Mỗi màn hình chỉ có một hành động chính nổi bật; hành động thường dùng đặt trực tiếp, hành động phụ đặt cạnh hoặc trong menu “Thêm”.
+- Gom nút theo đối tượng và ngữ cảnh: hành trình, ảnh/địa điểm, xuất bản; không trộn thao tác phá hủy với thao tác thường ngày.
+- Trên điện thoại, ưu tiên CTA dễ chạm ở vùng dưới/ngón cái; không để các nút icon nhỏ hoặc chỉ hiện khi hover.
+- Nút thao tác trên bản đồ chỉ xuất hiện khi có ngữ cảnh phù hợp; tránh phủ nhiều control cố định lên vùng bản đồ.
+
+### 1. Workspace bản đồ `/trips/[id]` — màn hình cần ưu tiên bố cục
+
+**Desktop:** giữ bố cục hai cột hiện tại: sidebar điều khiển bên trái, bản đồ chiếm phần còn lại. Tổ chức sidebar thành ba vùng theo thứ tự:
+
+1. **Header hành trình:** nút quay lại, tên hành trình có thể sửa; bên phải gom theme và menu “Thêm” (cài đặt hành trình/xóa dữ liệu chuyến này nếu giữ tính năng). Đưa “Kể chuyện” và “Tổng kết” thành hai hành động rõ ràng, cùng hàng; “Kể chuyện” là CTA chính khi đã có ảnh phù hợp.
+2. **Thanh thao tác và lọc:** CTA chính “Thêm ảnh”; CTA phụ “Thêm địa điểm” trong cùng nhóm. Ngày lọc ở hàng riêng; khi có ảnh thiếu vị trí, hiển thị banner cảnh báo có số lượng và nút “Gắn vị trí” dẫn tới luồng fix. Không đặt xóa cạnh các CTA này.
+3. **Danh sách nội dung:** cấu trúc Ngày → Mục → Địa điểm, có phân cấp thị giác và số lượng. Các thao tác đổi tên/sắp xếp/xóa ảnh đặt trong menu theo từng mục/điểm, không rải thành hàng icon thường trực.
+
+**Mobile:** giữ bản đồ làm nền chính và bottom sheet làm bảng điều khiển; điều chỉnh thứ bậc như sau:
+
+- **Thanh trên cùng:** quay lại (trái), tên hành trình (giữa, rút gọn), menu “Thêm” (phải). Đưa theme vào menu để dành chỗ cho nội dung hành trình.
+- **Bản đồ:** để bản đồ thoáng; các control map chuẩn (định vị/lớp bản đồ) gom ở góc trên hoặc phải, cách vùng marker. Chỉ hiện trạng thái ghim khi người dùng đang ở chế độ chọn vị trí; kèm nút “Hủy” và hướng dẫn ngắn.
+- **Bottom sheet thu gọn:** handle kéo + thống kê ngắn (số ngày/địa điểm) và một hàng CTA ưu tiên. “Thêm ảnh” là nút chính; thao tác “Thêm địa điểm” là nút phụ. Trạng thái thu gọn không nên chiếm quá nhiều chiều cao bản đồ.
+- **Bottom sheet mở rộng:** đầu sheet có tiêu đề/danh sách và CTA nhỏ gọn; bộ lọc ngày và banner “ảnh thiếu vị trí” nằm trên danh sách, không che handle. Mở danh sách không làm mất các nút điều khiển bản đồ cần thiết.
+- **Kể chuyện/Tổng kết:** không đặt hai nút này cố định trong header hẹp. Đưa vào menu hành trình hoặc thanh hành động dưới cùng khi sheet mở rộng; khi sheet thu gọn có thể hiện một CTA “Xem hành trình” nếu người dùng đã có ảnh.
+- **Xóa:** đặt trong menu “Thêm” trên cấp hành trình; xóa điểm nằm trong menu điểm. Luôn có xác nhận mô tả đúng phạm vi.
+
+**Mô hình trạng thái:**
+
+| Trạng thái | Hành động chính | Hành động phụ |
+| --- | --- | --- |
+| Chưa có ảnh | Thêm ảnh | Thêm địa điểm thủ công, xem dữ liệu mẫu |
+| Đang nhập ảnh | Hiển thị tiến độ, khóa thao tác nhập trùng | Hủy nhập nếu luồng hiện hỗ trợ an toàn |
+| Có ảnh, còn thiếu vị trí | Gắn vị trí | Thêm ảnh, xem danh sách đầy đủ |
+| Đã có nội dung hoàn chỉnh | Kể chuyện hoặc xem bản đồ (tùy mục tiêu màn hình) | Tổng kết/xuất, thêm ảnh |
+| Đang ghim vị trí | Chạm bản đồ để chọn + xác nhận phạm vi | Hủy |
+
+### 2. Thư viện `/trips`
+
+- Header gọn: tên sản phẩm ở trái; cài đặt/theme trong cụm phụ; “Hành trình mới” là CTA chính ở bên phải trên desktop.
+- Trên điện thoại, đặt CTA “Hành trình mới” toàn chiều rộng ở đầu nội dung, trước lưới thẻ; nút tạo mẫu ở menu phụ hoặc cuối trang.
+- Thẻ hành trình bấm được để mở; nội dung theo thứ tự tên → khoảng ngày → tiến độ ảnh có vị trí và số tỉnh.
+- Thao tác xóa là menu dấu ba chấm trên thẻ, luôn khả dụng bằng cảm ứng; không dùng nút chỉ xuất hiện khi rê chuột.
+- Lưới một cột trên điện thoại, hai trên tablet, ba trên desktop; ảnh bìa giữ tỷ lệ/crop thống nhất.
+
+### 3. Trang đầu `/`
+
+- Nếu không có hành trình, trình bày lời giới thiệu ngắn và một CTA chính “Tạo hành trình mới”. “Xem hành trình mẫu” là CTA phụ.
+- Trên desktop có thể giữ minh họa quả địa cầu cạnh nội dung; trên điện thoại xếp nội dung và CTA trước, minh họa sau để hành động xuất hiện sớm.
+- Chuyển trang này sang theme token dùng chung; không để một route bị khóa ở màu tối.
+
+### 4. Gắn vị trí nhanh `/trips/[id]/fix`
+
+- Chia bố cục thành danh sách ảnh thiếu vị trí và bản đồ/chọn địa điểm; trên mobile ưu tiên ảnh/ngày đang xử lý, bản đồ ở vùng đủ lớn để chạm chính xác.
+- CTA “Gắn vị trí cho ngày” hoặc “Gắn vị trí cho ảnh” phải nêu rõ phạm vi; giữ “Bỏ qua” và “Quay lại” ở vị trí ổn định.
+- Nhóm ảnh theo ngày; hiển thị tiến độ còn bao nhiêu ảnh/ngày cần xử lý.
+
+### 5. Story `/trips/[id]/story`
+
+- Dành màn hình cho nội dung dọc 9:16: ảnh/video ở trung tâm, thông tin địa điểm/chú thích gọn, điều khiển phát ở vùng dưới.
+- Gom thoát và thiết lập vào thanh trên; không đặt cạnh nút phát các thao tác chỉnh sửa/xóa.
+- Trên desktop dùng khung preview dọc có nền trung tính; trên mobile ưu tiên nội dung toàn màn hình và vùng an toàn hệ điều hành.
+
+### 6. Tổng kết `/trips/[id]/summary`
+
+- Bố cục theo trình tự: xem trước kết quả → chỉnh riêng tư → chọn định dạng/xuất → sao lưu/khôi phục ở nhóm riêng.
+- Chỉ một CTA chính cho định dạng/luồng đang được chọn; hành động phụ không cạnh tranh thị giác.
+- Tiến độ xuất hiển thị ngay trong CTA hoặc gần đó; khi hoàn tất đưa hành động tiếp theo rõ ràng như tải xuống/chia sẻ.
+
+### 7. Cài đặt `/settings`
+
+- Dùng các nhóm cài đặt có tiêu đề rõ: bản đồ, quyền riêng tư, dữ liệu trên thiết bị.
+- Các lựa chọn dạng segmented control/radio đặt cạnh mô tả ngắn và trạng thái đã chọn; thông báo “đã lưu” đặt tại nhóm thay vì toast chung nếu có thể.
+- Nhóm xóa dữ liệu tách biệt ở cuối, dùng màu nguy hiểm vừa đủ và xác nhận bằng hộp thoại/nội dung rõ phạm vi.
+
+## Ưu tiên bố cục để triển khai
+
+1. Workspace: sắp xếp lại header, nhóm CTA, bộ lọc và menu hành động theo desktop/mobile.
+2. Thư viện: đưa “Hành trình mới” thành CTA dễ thấy và sửa hành động xóa để dùng tốt trên cảm ứng.
+3. Luồng gắn vị trí: làm rõ phạm vi ảnh/ngày và tiến độ.
+4. Summary/story/settings: tổ chức nút theo thứ tự xem → cấu hình → thực hiện → phản hồi.
+
+Khi triển khai từng mục, giữ nguyên hành vi dữ liệu; thay đổi cấu trúc component chỉ để làm rõ thứ bậc và khả năng thao tác.
+
 ## Cách nghiệm thu
 
 - Mỗi P được rà trên màn hình thực tế ở kích thước điện thoại và desktop; kiểm tra cả theme sáng và tối khi có hỗ trợ.

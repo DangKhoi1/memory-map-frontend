@@ -284,18 +284,22 @@ export default function BrineWaitlistPage() {
 
   // Set opening light from visitor's local clock and start real-clock high water countdown
   useEffect(() => {
-    const initialLight = getInitialLightFromClock();
-    const initialIdx = LIGHT_MODES.find((m) => m.value === initialLight)?.index ?? 1;
-    setLight(initialLight);
-    targetLightRef.current = initialIdx;
-    currentLightRef.current = initialIdx;
-
-    setHighWaterText(getHighWaterCountdown(Date.now()));
+    const raf = window.requestAnimationFrame(() => {
+      const initialLight = getInitialLightFromClock();
+      const initialIdx = LIGHT_MODES.find((m) => m.value === initialLight)?.index ?? 1;
+      setLight(initialLight);
+      targetLightRef.current = initialIdx;
+      currentLightRef.current = initialIdx;
+      setHighWaterText(getHighWaterCountdown(Date.now()));
+    });
     const tideTimer = window.setInterval(() => {
       setHighWaterText(getHighWaterCountdown(Date.now()));
     }, 30000);
 
-    return () => window.clearInterval(tideTimer);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.clearInterval(tideTimer);
+    };
   }, []);
 
   // Track prefers-reduced-motion

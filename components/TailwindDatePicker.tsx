@@ -60,13 +60,6 @@ export function TailwindDatePicker({
 
   useEffect(() => {
     if (!open) return;
-    const base = parseIsoDate(value) ?? new Date();
-    setViewYear(base.getFullYear());
-    setViewMonth(base.getMonth());
-  }, [open, value]);
-
-  useEffect(() => {
-    if (!open) return;
 
     function handlePointerDown(e: MouseEvent) {
       if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
@@ -122,7 +115,14 @@ export function TailwindDatePicker({
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-label={ariaLabel ?? placeholder}
-        onClick={() => setOpen((prev) => !prev)}
+        onClick={() => {
+          if (!open) {
+            const base = parseIsoDate(value) ?? new Date();
+            setViewYear(base.getFullYear());
+            setViewMonth(base.getMonth());
+          }
+          setOpen((prev) => !prev);
+        }}
         className={`flex w-full cursor-pointer items-center justify-between gap-1.5 border border-[var(--line-soft)] bg-[var(--paper-bg)] text-left transition-colors hover:border-[var(--ink-muted)]/60 focus-visible:border-[var(--accent-pine)] focus-visible:ring-2 focus-visible:ring-[var(--accent-pine)]/25 focus-visible:outline-none ${
           compact ? "h-8 rounded-lg px-2 text-[11px]" : "h-9 rounded-xl px-2.5 text-xs"
         }`}

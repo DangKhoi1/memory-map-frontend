@@ -12,6 +12,12 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Project-specific build/tool/vendor artifacts:
+    ".test-dist/**",
+    ".agents/**",
+    "memory-map-frontend/**",
+    "public/maplibre-gl-worker.mjs",
+    "public/vietmap-gl-csp-worker.js",
   ]),
 ]);
 

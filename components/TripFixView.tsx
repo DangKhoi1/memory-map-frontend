@@ -46,8 +46,28 @@ export function TripFixView({ tripId }: { tripId: string }) {
   }, [tripId]);
 
   useEffect(() => {
-    void loadData();
-  }, [loadData]);
+    let cancelled = false;
+    async function init() {
+      const [trip, list] = await Promise.all([
+        getTripById(tripId),
+        getPhotosByTripId(tripId),
+      ]);
+      if (cancelled) return;
+      if (trip) setSettings(tripRecordToSettings(trip));
+      setPhotos(list);
+      const firstMissing = list.find((p) => p.latitude === null || p.longitude === null);
+      setSelectedPhotoId((prev) =>
+        prev && list.some((p) => p.id === prev && (p.latitude === null || p.longitude === null))
+          ? prev
+          : firstMissing?.id ?? null
+      );
+      setLoaded(true);
+    }
+    void init();
+    return () => {
+      cancelled = true;
+    };
+  }, [tripId]);
 
   const missingPhotos = useMemo(
     () => photos.filter((p) => p.latitude === null || p.longitude === null),

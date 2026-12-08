@@ -6,6 +6,11 @@ export const metadata: Metadata = {
   title: "Bản đồ Ký ức Cá nhân",
   description:
     "Ứng dụng biến ảnh trong điện thoại thành hành trình bản đồ theo ngày và mục, kể chuyện được và xuất video dọc 9:16.",
+  icons: {
+    icon: [{ url: "/logo.png", type: "image/png" }],
+    shortcut: "/logo.png",
+    apple: "/apple-icon.png",
+  },
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",

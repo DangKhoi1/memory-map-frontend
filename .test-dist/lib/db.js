@@ -7,9 +7,11 @@ exports.db = exports.DEFAULT_TRIP_SETTINGS = exports.DEFAULT_TRIP_ID = exports.P
 exports.getCategoryLabel = getCategoryLabel;
 exports.formatDateDDMMYY = formatDateDDMMYY;
 exports.formatDateTimeDDMMYY = formatDateTimeDDMMYY;
+exports.toIsoDate = toIsoDate;
 exports.getGroupKey = getGroupKey;
 exports.isStandalonePlace = isStandalonePlace;
 exports.getAllTrips = getAllTrips;
+exports.getTripLibraryData = getTripLibraryData;
 exports.getTripById = getTripById;
 exports.createTrip = createTrip;
 exports.updateTripRecord = updateTripRecord;
@@ -55,6 +57,15 @@ function formatDateTimeDDMMYY(input) {
     const hh = String(date.getHours()).padStart(2, "0");
     const min = String(date.getMinutes()).padStart(2, "0");
     return `${formatDateDDMMYY(date)} ${hh}:${min}`;
+}
+function toIsoDate(ms) {
+    const d = new Date(ms);
+    if (Number.isNaN(d.getTime()))
+        return "";
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${y}-${m}-${day}`;
 }
 function getGroupKey(photo) {
     const day = formatDateDDMMYY(photo.capturedAtMs) || photo.dayKey;
@@ -121,6 +132,22 @@ class MemoryMapDatabase extends dexie_1.default {
 exports.db = new MemoryMapDatabase();
 async function getAllTrips() {
     return exports.db.trips.orderBy("updatedAtMs").reverse().toArray();
+}
+async function getTripLibraryData() {
+    const [trips, allPhotos] = await Promise.all([
+        exports.db.trips.orderBy("updatedAtMs").reverse().toArray(),
+        exports.db.photos.toArray(),
+    ]);
+    const byTrip = new Map();
+    for (const photo of allPhotos) {
+        const list = byTrip.get(photo.tripId) ?? [];
+        list.push(photo);
+        byTrip.set(photo.tripId, list);
+    }
+    return trips.map((trip) => {
+        const photos = (byTrip.get(trip.id) ?? []).sort((a, b) => (a.sortOrder ?? a.capturedAtMs) - (b.sortOrder ?? b.capturedAtMs));
+        return { trip, photos };
+    });
 }
 async function getTripById(tripId) {
     return exports.db.trips.get(tripId);

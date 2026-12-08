@@ -1,11 +1,24 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import * as maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { ChevronLeft, ChevronRight, ImagePlus, Layers, LocateFixed, X } from "lucide-react";
+import {
+  Calendar,
+  Camera,
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  ImagePlus,
+  Layers,
+  LocateFixed,
+  MapPin,
+  X,
+} from "lucide-react";
 import {
   formatDateDDMMYY,
+  formatDateTimeDDMMYY,
+  getCategoryLabel,
   getGroupKey,
   PLACE_CATEGORIES,
   type MemoryPhoto,
@@ -36,6 +49,23 @@ const ROUTE_LAYER_ID = "journey-route-layer";
 const HOME_ZONE_SOURCE_ID = "home-privacy-zone-source";
 const HOME_ZONE_FILL_LAYER_ID = "home-privacy-zone-fill";
 const HOME_ZONE_LINE_LAYER_ID = "home-privacy-zone-line";
+
+const DEFAULT_MAP_MODE_KEY = "memory-map-default-mode";
+const SETTINGS_EVENT = "memory-map-settings-change";
+
+function subscribeDefaultMode(callback: () => void): () => void {
+  window.addEventListener(SETTINGS_EVENT, callback);
+  window.addEventListener("storage", callback);
+  return () => {
+    window.removeEventListener(SETTINGS_EVENT, callback);
+    window.removeEventListener("storage", callback);
+  };
+}
+
+function getDefaultModeSnapshot(): MapViewMode {
+  const saved = window.localStorage.getItem(DEFAULT_MAP_MODE_KEY);
+  return saved === "satellite" ? "satellite" : "street";
+}
 
 function buildMapStyle(mode: MapViewMode, vietmapKey?: string): maplibregl.StyleSpecification {
   if (vietmapKey) {
@@ -131,16 +161,20 @@ export function JourneyMap({
   const styleReadyRef = useRef(false);
   const lastFittedCountRef = useRef(0);
 
-  const [mapMode, setMapMode] = useState<MapViewMode>(() => {
-    if (typeof window !== "undefined") {
-      const saved = window.localStorage.getItem("memory-map-default-mode");
-      if (saved === "street" || saved === "satellite") return saved;
-    }
-    return "street";
-  });
+  const defaultMapMode = useSyncExternalStore(
+    subscribeDefaultMode,
+    getDefaultModeSnapshot,
+    () => "street" as const
+  );
+  const [mapModeOverride, setMapModeOverride] = useState<MapViewMode | null>(null);
+  const mapMode = mapModeOverride ?? defaultMapMode;
   const [mapError, setMapError] = useState<string | null>(null);
   const [isLocating, setIsLocating] = useState(false);
-  const [galleryIndex, setGalleryIndex] = useState(0);
+  const [galleryState, setGalleryState] = useState<{ photoId: string | null; index: number }>({
+    photoId: null,
+    index: 0,
+  });
+  const [detailOpenForId, setDetailOpenForId] = useState<string | null>(null);
   const [cardPos, setCardPos] = useState<{
     x: number;
     y: number;
@@ -157,16 +191,21 @@ export function JourneyMap({
   const homeRef = useRef(homeLocation);
   const blurEnabledRef = useRef(privacyBlurEnabled);
   const blurRadiusRef = useRef(blurRadiusKm);
+  const mapModeRef = useRef<MapViewMode>(mapMode);
+  const appliedModeRef = useRef<MapViewMode>(mapMode);
 
-  onSelectRef.current = onSelectPhoto;
-  onPickRef.current = onPickLocation;
-  pinModeRef.current = Boolean(pinTargetLabel);
-  photosRef.current = photos;
-  activePhotoIdRef.current = activePhotoId;
-  hideDupRef.current = hideDuplicates;
-  homeRef.current = homeLocation;
-  blurEnabledRef.current = privacyBlurEnabled;
-  blurRadiusRef.current = blurRadiusKm;
+  useEffect(() => {
+    onSelectRef.current = onSelectPhoto;
+    onPickRef.current = onPickLocation;
+    pinModeRef.current = Boolean(pinTargetLabel);
+    photosRef.current = photos;
+    activePhotoIdRef.current = activePhotoId;
+    hideDupRef.current = hideDuplicates;
+    homeRef.current = homeLocation;
+    blurEnabledRef.current = privacyBlurEnabled;
+    blurRadiusRef.current = blurRadiusKm;
+    mapModeRef.current = mapMode;
+  });
 
   const syncOverlayLayers = useCallback((map: maplibregl.Map) => {
     if (!map.getSource(HOME_ZONE_SOURCE_ID)) {
@@ -323,11 +362,13 @@ export function JourneyMap({
     maplibregl.setWorkerUrl("/maplibre-gl-worker.mjs");
 
     const vietmapKey = process.env.NEXT_PUBLIC_VIETMAP_API_KEY?.trim();
+    const initialMode = getDefaultModeSnapshot();
+    appliedModeRef.current = initialMode;
     let fellBack = !vietmapKey;
 
     const map = new maplibregl.Map({
       container,
-      style: buildMapStyle("street", vietmapKey),
+      style: buildMapStyle(initialMode, vietmapKey),
       center: [107.285902, 16.718832],
       zoom: 5.2,
       attributionControl: false,
@@ -349,13 +390,19 @@ export function JourneyMap({
       if (!fellBack && isAuthOrLockError) {
         fellBack = true;
         setMapError("Vietmap API đang bị khóa hoặc hết hạn mức (đang dùng bản đồ dự phòng).");
-        map.setStyle(buildMapStyle("street"));
+        map.setStyle(buildMapStyle(mapModeRef.current));
       }
     });
 
     map.on("load", () => {
       styleReadyRef.current = true;
       setMapError(null);
+      if (appliedModeRef.current !== mapModeRef.current) {
+        appliedModeRef.current = mapModeRef.current;
+        styleReadyRef.current = false;
+        map.setStyle(buildMapStyle(mapModeRef.current, fellBack ? undefined : vietmapKey));
+        return;
+      }
       syncOverlayLayers(map);
       updateAnchoredCardPosition();
     });
@@ -381,10 +428,12 @@ export function JourneyMap({
 
     mapRef.current = map;
 
+    const markers = markersRef.current;
+
     return () => {
       resizeObserver.disconnect();
-      markersRef.current.forEach((marker) => marker.remove());
-      markersRef.current.clear();
+      markers.forEach((marker) => marker.remove());
+      markers.clear();
       userMarkerRef.current?.remove();
       userMarkerRef.current = null;
       try {
@@ -399,30 +448,27 @@ export function JourneyMap({
 
   // Chuyển đổi qua lại giữa bản đồ bình thường (tm) và bản đồ thực vệ tinh (st)
   useEffect(() => {
-    setGalleryIndex(0);
     const map = mapRef.current;
-    if (!map || !styleReadyRef.current) return;
+    if (!map || !styleReadyRef.current || appliedModeRef.current === mapMode) return;
     const vietmapKey = process.env.NEXT_PUBLIC_VIETMAP_API_KEY?.trim();
+    appliedModeRef.current = mapMode;
     styleReadyRef.current = false;
     map.setStyle(buildMapStyle(mapMode, vietmapKey));
   }, [mapMode]);
 
   useEffect(() => {
-    setGalleryIndex(0);
     const map = mapRef.current;
     if (!map) return;
     map.getCanvas().style.cursor = pinTargetLabel ? "crosshair" : "";
   }, [pinTargetLabel]);
 
   useEffect(() => {
-    setGalleryIndex(0);
     const map = mapRef.current;
     if (!map || !styleReadyRef.current) return;
     syncOverlayLayers(map);
   }, [homeLocation, privacyBlurEnabled, blurRadiusKm, syncOverlayLayers]);
 
   useEffect(() => {
-    setGalleryIndex(0);
     const map = mapRef.current;
     if (!map) return;
 
@@ -489,17 +535,10 @@ export function JourneyMap({
   }, [photos, activePhotoId, hideDuplicates, syncOverlayLayers, updateAnchoredCardPosition]);
 
   useEffect(() => {
-    setGalleryIndex(0);
     const map = mapRef.current;
-    if (!map || !activePhotoId) {
-      setCardPos(null);
-      return;
-    }
+    if (!map || !activePhotoId) return;
     const target = photos.find((p) => p.id === activePhotoId);
-    if (!target || target.latitude === null || target.longitude === null) {
-      setCardPos(null);
-      return;
-    }
+    if (!target || target.latitude === null || target.longitude === null) return;
 
     map.flyTo({
       center: [target.longitude, target.latitude],
@@ -565,9 +604,72 @@ export function JourneyMap({
         ? [activePhoto.storyUrl ?? activePhoto.thumbnailUrl!]
         : []
     : [];
+  const galleryIndex = galleryState.photoId === activePhotoId ? galleryState.index : 0;
   const safeGalleryIdx =
     activeGallery.length > 0 ? Math.min(galleryIndex, activeGallery.length - 1) : 0;
   const currentCardImage = activeGallery[safeGalleryIdx] ?? null;
+  const isDetailOpen = Boolean(
+    activePhoto &&
+      currentCardImage &&
+      detailOpenForId === activePhoto.id &&
+      !pinTargetLabel
+  );
+
+  useEffect(() => {
+    if (!isDetailOpen) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        setDetailOpenForId(null);
+      } else if (e.key === "ArrowLeft" && activeGallery.length > 1) {
+        setGalleryState({
+          photoId: activePhotoId,
+          index: safeGalleryIdx <= 0 ? activeGallery.length - 1 : safeGalleryIdx - 1,
+        });
+      } else if (e.key === "ArrowRight" && activeGallery.length > 1) {
+        setGalleryState({
+          photoId: activePhotoId,
+          index: safeGalleryIdx >= activeGallery.length - 1 ? 0 : safeGalleryIdx + 1,
+        });
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isDetailOpen, activeGallery.length, activePhotoId, safeGalleryIdx]);
+
+  const handleDownloadCurrentImage = useCallback(async () => {
+    if (!activePhoto || !currentCardImage) return;
+    const rawBase = (activePhoto.fileName || activePhoto.placeName || "memory-photo").trim();
+    const hasExt = /\.[a-z0-9]{2,5}$/i.test(rawBase);
+    const stem = hasExt ? rawBase.replace(/\.[^.]+$/, "") : rawBase;
+    const ext = hasExt ? rawBase.slice(rawBase.lastIndexOf(".")) : ".jpg";
+    const suffix = activeGallery.length > 1 ? `-${safeGalleryIdx + 1}` : "";
+    const fileName = `${stem}${suffix}${ext}`;
+
+    const triggerDownload = (href: string) => {
+      const a = document.createElement("a");
+      a.href = href;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    };
+
+    if (currentCardImage.startsWith("data:") || currentCardImage.startsWith("blob:")) {
+      triggerDownload(currentCardImage);
+      return;
+    }
+
+    try {
+      const res = await fetch(currentCardImage);
+      if (!res.ok) throw new Error("fetch_failed");
+      const blob = await res.blob();
+      const objectUrl = URL.createObjectURL(blob);
+      triggerDownload(objectUrl);
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+    } catch {
+      triggerDownload(currentCardImage);
+    }
+  }, [activeGallery.length, activePhoto, currentCardImage, safeGalleryIdx]);
 
   return (
     <div className="relative h-full w-full overflow-hidden bg-[var(--map-canvas)]">
@@ -578,7 +680,7 @@ export function JourneyMap({
         <Layers className="ml-2 h-3.5 w-3.5 text-[var(--ink-muted)]" />
         <button
           type="button"
-          onClick={() => setMapMode("street")}
+          onClick={() => setMapModeOverride("street")}
           className={`cursor-pointer rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
             mapMode === "street"
               ? "bg-[var(--accent-pine)] text-[var(--on-accent)]"
@@ -589,7 +691,7 @@ export function JourneyMap({
         </button>
         <button
           type="button"
-          onClick={() => setMapMode("satellite")}
+          onClick={() => setMapModeOverride("satellite")}
           className={`cursor-pointer rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
             mapMode === "satellite"
               ? "bg-[var(--accent-pine)] text-[var(--on-accent)]"
@@ -615,7 +717,11 @@ export function JourneyMap({
       </button>
 
       {/* Thẻ chi tiết ảnh: trên mobile neo gọn phía trên, trên PC bám theo điểm ảnh */}
-      {activePhoto && cardPos && !pinTargetLabel && (
+      {activePhoto &&
+        activePhoto.latitude !== null &&
+        activePhoto.longitude !== null &&
+        cardPos &&
+        !pinTargetLabel && (
         <div
           style={{
             left: `${cardPos.x}px`,
@@ -658,18 +764,29 @@ export function JourneyMap({
           </button>
 
           {currentCardImage ? (
-            <div className="relative h-28 w-full bg-[var(--paper-muted)]">
-              <img
-                src={currentCardImage}
-                alt={activePhoto.placeName || activePhoto.fileName}
-                className="h-full w-full object-cover"
-              />
+            <div className="relative h-28 w-full overflow-hidden rounded-t-2xl bg-[var(--paper-muted)]">
+              <button
+                type="button"
+                onClick={() => setDetailOpenForId(activePhoto.id)}
+                className="block h-full w-full cursor-zoom-in focus-visible:outline-none"
+                title="Bấm để xem chi tiết ảnh"
+                aria-label="Xem chi tiết ảnh"
+              >
+                <img
+                  src={currentCardImage}
+                  alt={activePhoto.placeName || activePhoto.fileName}
+                  className="h-full w-full object-cover transition-transform duration-200 hover:scale-[1.03]"
+                />
+              </button>
               {activeGallery.length > 1 && (
                 <>
                   <button
                     type="button"
                     onClick={() =>
-                      setGalleryIndex((i) => (i <= 0 ? activeGallery.length - 1 : i - 1))
+                      setGalleryState({
+                        photoId: activePhotoId,
+                        index: safeGalleryIdx <= 0 ? activeGallery.length - 1 : safeGalleryIdx - 1,
+                      })
                     }
                     className="absolute top-1/2 left-1.5 -translate-y-1/2 cursor-pointer rounded-full bg-[var(--cinema-toast)] p-1 text-[var(--on-accent)]"
                     aria-label="Ảnh trước"
@@ -679,7 +796,10 @@ export function JourneyMap({
                   <button
                     type="button"
                     onClick={() =>
-                      setGalleryIndex((i) => (i >= activeGallery.length - 1 ? 0 : i + 1))
+                      setGalleryState({
+                        photoId: activePhotoId,
+                        index: safeGalleryIdx >= activeGallery.length - 1 ? 0 : safeGalleryIdx + 1,
+                      })
                     }
                     className="absolute top-1/2 right-1.5 -translate-y-1/2 cursor-pointer rounded-full bg-[var(--cinema-toast)] p-1 text-[var(--on-accent)]"
                     aria-label="Ảnh sau"
@@ -696,7 +816,7 @@ export function JourneyMap({
             <button
               type="button"
               onClick={() => attachPhotoInputRef.current?.click()}
-              className="flex h-24 w-full cursor-pointer flex-col items-center justify-center gap-1 bg-[var(--paper-muted)] text-xs font-medium text-[var(--ink-secondary)] hover:bg-[var(--line-soft)]"
+              className="flex h-24 w-full cursor-pointer flex-col items-center justify-center gap-1 overflow-hidden rounded-t-2xl bg-[var(--paper-muted)] text-xs font-medium text-[var(--ink-secondary)] hover:bg-[var(--line-soft)]"
             >
               <ImagePlus className="h-5 w-5 text-[var(--accent-pine)]" />
               <span>Thêm ảnh cho điểm này</span>
@@ -762,6 +882,135 @@ export function JourneyMap({
         <div className="pointer-events-none absolute top-4 left-1/2 z-30 -translate-x-1/2 rounded-full bg-[var(--cinema-toast)] px-4 py-2 text-xs font-medium text-[var(--on-accent)] shadow-lg">
           Chạm lên bản đồ để gắn vị trí cho:{" "}
           <span className="font-semibold text-amber-300">{pinTargetLabel}</span>
+        </div>
+      )}
+
+      {isDetailOpen && activePhoto && currentCardImage && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="photo-detail-title"
+          onClick={() => setDetailOpenForId(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--scrim-dark)] p-3 backdrop-blur-xs sm:p-6"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="flex max-h-[90dvh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] shadow-2xl"
+          >
+            <div className="relative flex min-h-[220px] flex-1 items-center justify-center overflow-hidden bg-[var(--cinema-surface)]">
+              <img
+                src={currentCardImage}
+                alt={activePhoto.placeName || activePhoto.fileName}
+                className="max-h-[65dvh] w-full object-contain"
+              />
+
+              <button
+                type="button"
+                onClick={() => void handleDownloadCurrentImage()}
+                aria-label="Lưu ảnh về máy"
+                title="Lưu ảnh về máy"
+                className="absolute top-3 left-3 inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full bg-[var(--cinema-toast)] px-3 text-xs font-semibold text-[var(--on-accent)] opacity-90 hover:opacity-100"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Lưu ảnh
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setDetailOpenForId(null)}
+                aria-label="Đóng chi tiết ảnh"
+                className="absolute top-3 right-3 flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-[var(--cinema-toast)] text-[var(--on-accent)] opacity-90 hover:opacity-100"
+              >
+                <X className="h-4 w-4" />
+              </button>
+
+              {activeGallery.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setGalleryState({
+                        photoId: activePhotoId,
+                        index: safeGalleryIdx <= 0 ? activeGallery.length - 1 : safeGalleryIdx - 1,
+                      })
+                    }
+                    aria-label="Ảnh trước"
+                    className="absolute top-1/2 left-3 -translate-y-1/2 cursor-pointer rounded-full bg-[var(--cinema-toast)] p-2 text-[var(--on-accent)] opacity-90 hover:opacity-100"
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setGalleryState({
+                        photoId: activePhotoId,
+                        index: safeGalleryIdx >= activeGallery.length - 1 ? 0 : safeGalleryIdx + 1,
+                      })
+                    }
+                    aria-label="Ảnh sau"
+                    className="absolute top-1/2 right-3 -translate-y-1/2 cursor-pointer rounded-full bg-[var(--cinema-toast)] p-2 text-[var(--on-accent)] opacity-90 hover:opacity-100"
+                  >
+                    <ChevronRight className="h-4 w-4" />
+                  </button>
+                  <span className="absolute right-3 bottom-3 rounded-full bg-[var(--cinema-toast)] px-2.5 py-1 text-xs font-semibold tabular-nums text-[var(--on-accent)]">
+                    {safeGalleryIdx + 1}/{activeGallery.length}
+                  </span>
+                </>
+              )}
+            </div>
+
+            <div className="border-t border-[var(--line-soft)] bg-[var(--paper-card)] p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2
+                  id="photo-detail-title"
+                  className="truncate text-sm font-bold text-[var(--ink-primary)] sm:text-base"
+                >
+                  {activePhoto.placeName || activePhoto.fileName}
+                </h2>
+                <div className="flex items-center gap-1.5">
+                  <span className="rounded-full bg-[var(--accent-pine-bg)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--accent-pine)]">
+                    {getCategoryLabel(activePhoto.category)}
+                  </span>
+                  <span className="rounded-full bg-[var(--paper-muted)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--ink-secondary)]">
+                    {activePhoto.groupName ?? "Chuyến đi chính"}
+                  </span>
+                </div>
+              </div>
+
+              {activePhoto.caption?.trim() && (
+                <p className="mt-2 text-xs leading-relaxed text-[var(--ink-primary)] sm:text-sm">
+                  {activePhoto.caption}
+                </p>
+              )}
+
+              <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-[var(--ink-muted)] tabular-nums">
+                <span className="inline-flex items-center gap-1">
+                  <Calendar className="h-3.5 w-3.5 text-[var(--accent-amber)]" />
+                  {formatDateTimeDDMMYY(activePhoto.capturedAtMs)}
+                </span>
+                {activePhoto.provinceNew && (
+                  <span className="inline-flex items-center gap-1">
+                    <MapPin className="h-3.5 w-3.5 text-[var(--accent-pine)]" />
+                    {activePhoto.provinceNew}
+                    {activePhoto.provinceOld && activePhoto.provinceOld !== activePhoto.provinceNew
+                      ? ` (${activePhoto.provinceOld})`
+                      : ""}
+                  </span>
+                )}
+                {activePhoto.latitude !== null && activePhoto.longitude !== null && (
+                  <span>
+                    {activePhoto.latitude.toFixed(5)}, {activePhoto.longitude.toFixed(5)}
+                  </span>
+                )}
+                {activePhoto.camera && (
+                  <span className="inline-flex items-center gap-1">
+                    <Camera className="h-3.5 w-3.5" />
+                    {activePhoto.camera}
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
         </div>
       )}
     </div>

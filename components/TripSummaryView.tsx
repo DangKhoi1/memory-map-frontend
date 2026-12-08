@@ -35,8 +35,22 @@ export function TripSummaryView({ tripId }: { tripId: string }) {
   }, [tripId]);
 
   useEffect(() => {
-    void loadData();
-  }, [loadData]);
+    let cancelled = false;
+    async function init() {
+      const [trip, tripPhotos] = await Promise.all([
+        getTripById(tripId),
+        getPhotosByTripId(tripId),
+      ]);
+      if (cancelled) return;
+      if (trip) setSettings(tripRecordToSettings(trip));
+      setPhotos(tripPhotos);
+      setLoaded(true);
+    }
+    void init();
+    return () => {
+      cancelled = true;
+    };
+  }, [tripId]);
 
   if (!loaded) {
     return (

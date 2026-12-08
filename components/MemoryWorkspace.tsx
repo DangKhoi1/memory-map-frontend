@@ -15,14 +15,16 @@ import {
   MapPin,
   MapPinOff,
   MapPinPlus,
+  MoreHorizontal,
+  MoreVertical,
   Pause,
   Pencil,
   Play,
   Plus,
+  Settings,
   Share2,
   Sparkles,
   Trash2,
-  X,
 } from "lucide-react";
 import {
   assignLocationToDay,
@@ -38,6 +40,7 @@ import {
   renameGroupInDay,
   savePhotosBatch,
   swapPhotoOrder,
+  toIsoDate,
   tripRecordToSettings,
   updatePhotoFields,
   updateTripRecord,
@@ -67,14 +70,6 @@ type PinTarget =
       dayDisplay?: string;
     };
 
-function toIsoDate(ms: number): string {
-  const d = new Date(ms);
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
-}
-
 export function MemoryWorkspace({ tripId }: { tripId: string }) {
   const [photos, setPhotos] = useState<MemoryPhoto[]>([]);
   const [settings, setSettings] = useState<TripSettings>({
@@ -103,15 +98,31 @@ export function MemoryWorkspace({ tripId }: { tripId: string }) {
   const [sheetState, setSheetState] = useState<"collapsed" | "half" | "full">("half");
   const [storyModeOpen, setStoryModeOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const [itemMenuPhotoId, setItemMenuPhotoId] = useState<string | null>(null);
+  const [confirmClearOpen, setConfirmClearOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const toastTimerRef = useRef<number | null>(null);
+  const titleSaveTimerRef = useRef<number | null>(null);
 
   const showToast = useCallback((msg: string) => {
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
     setToast(msg);
-    window.setTimeout(() => {
+    toastTimerRef.current = window.setTimeout(() => {
       setToast((prev) => (prev === msg ? null : prev));
+      toastTimerRef.current = null;
     }, 3200);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+      if (titleSaveTimerRef.current !== null) window.clearTimeout(titleSaveTimerRef.current);
+    };
   }, []);
 
   const refreshFromDb = useCallback(
@@ -133,8 +144,23 @@ export function MemoryWorkspace({ tripId }: { tripId: string }) {
   );
 
   useEffect(() => {
-    void refreshFromDb().then(() => setIsLoaded(true));
-  }, [refreshFromDb]);
+    let cancelled = false;
+    async function init() {
+      let trip = await getTripById(tripId);
+      if (!trip) {
+        trip = await createTrip(`Hành trình ${formatDateDDMMYY(Date.now())}`, tripId);
+      }
+      const tripPhotos = await getPhotosByTripId(tripId);
+      if (cancelled) return;
+      setPhotos(tripPhotos);
+      setSettings(tripRecordToSettings(trip));
+      setIsLoaded(true);
+    }
+    void init();
+    return () => {
+      cancelled = true;
+    };
+  }, [tripId]);
 
   const organizeAndPersist = useCallback(
     async (targetPhotos: MemoryPhoto[]) => {
@@ -462,9 +488,15 @@ export function MemoryWorkspace({ tripId }: { tripId: string }) {
     showToast(`Đã thêm ${newUrls.length} ảnh vào điểm này.`);
   }
 
-  async function handleUpdateTripTitle(tripTitle: string) {
+  function handleUpdateTripTitle(tripTitle: string) {
     setSettings((prev) => ({ ...prev, tripTitle }));
-    await updateTripRecord(tripId, { title: tripTitle });
+    if (titleSaveTimerRef.current !== null) {
+      window.clearTimeout(titleSaveTimerRef.current);
+    }
+    titleSaveTimerRef.current = window.setTimeout(() => {
+      titleSaveTimerRef.current = null;
+      void updateTripRecord(tripId, { title: tripTitle });
+    }, 350);
   }
 
   const existingGroupsForModal = useMemo(() => {
@@ -497,12 +529,14 @@ export function MemoryWorkspace({ tripId }: { tripId: string }) {
           />
         </div>
 
-        <div className="flex shrink-0 items-center gap-2">
-          <ThemeToggle />
+        <div className="relative flex shrink-0 items-center gap-2">
+          <div className="hidden md:block">
+            <ThemeToggle />
+          </div>
 
           <Link
             href={`/trips/${tripId}/story`}
-            className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-[var(--accent-pine)] px-3 py-1.5 text-xs font-semibold text-[var(--on-accent)] transition-opacity hover:opacity-95 sm:px-3.5 ${
+            className={`hidden shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-[var(--accent-pine)] px-3.5 py-1.5 text-xs font-semibold text-[var(--on-accent)] transition-opacity hover:opacity-95 md:inline-flex ${
               storySlides.length === 0 ? "pointer-events-none opacity-40" : ""
             }`}
           >
@@ -512,13 +546,82 @@ export function MemoryWorkspace({ tripId }: { tripId: string }) {
 
           <Link
             href={`/trips/${tripId}/summary`}
-            className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[var(--line-soft)] bg-[var(--paper-card)] px-3 py-1.5 text-xs font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--paper-muted)] sm:px-3.5 ${
+            className={`hidden shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[var(--line-soft)] bg-[var(--paper-card)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--paper-muted)] md:inline-flex ${
               photos.length === 0 ? "pointer-events-none opacity-40" : ""
             }`}
           >
             <Share2 className="h-3.5 w-3.5 text-[var(--accent-pine)]" />
             Tổng kết
           </Link>
+
+          <button
+            type="button"
+            onClick={() => setMoreMenuOpen((prev) => !prev)}
+            aria-haspopup="menu"
+            aria-expanded={moreMenuOpen}
+            aria-label="Menu thêm thao tác"
+            className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-[var(--line-soft)] bg-[var(--paper-bg)] px-2.5 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--paper-muted)]"
+          >
+            <MoreHorizontal className="h-4 w-4" />
+            <span className="hidden sm:inline">Thêm</span>
+          </button>
+
+          {moreMenuOpen && (
+            <div
+              role="menu"
+              className="absolute top-full right-0 z-50 mt-1.5 w-56 rounded-xl border border-[var(--line-soft)] bg-[var(--paper-card)] p-1.5 text-xs shadow-2xl"
+            >
+              <div className="flex items-center justify-between px-2.5 py-1.5 md:hidden">
+                <span className="font-medium text-[var(--ink-secondary)]">Giao diện</span>
+                <ThemeToggle />
+              </div>
+
+              {storySlides.length > 0 && (
+                <Link
+                  href={`/trips/${tripId}/story`}
+                  onClick={() => setMoreMenuOpen(false)}
+                  className="flex items-center gap-2 rounded-lg px-2.5 py-2 font-semibold text-[var(--ink-primary)] hover:bg-[var(--paper-muted)] md:hidden"
+                >
+                  <Film className="h-3.5 w-3.5 text-[var(--accent-pine)]" />
+                  Kể chuyện
+                </Link>
+              )}
+
+              {photos.length > 0 && (
+                <Link
+                  href={`/trips/${tripId}/summary`}
+                  onClick={() => setMoreMenuOpen(false)}
+                  className="flex items-center gap-2 rounded-lg px-2.5 py-2 font-semibold text-[var(--ink-primary)] hover:bg-[var(--paper-muted)] md:hidden"
+                >
+                  <Share2 className="h-3.5 w-3.5 text-[var(--accent-pine)]" />
+                  Tổng kết &amp; Xuất
+                </Link>
+              )}
+
+              <Link
+                href="/settings"
+                onClick={() => setMoreMenuOpen(false)}
+                className="flex items-center gap-2 rounded-lg px-2.5 py-2 font-medium text-[var(--ink-primary)] hover:bg-[var(--paper-muted)]"
+              >
+                <Settings className="h-3.5 w-3.5 text-[var(--ink-muted)]" />
+                Cài đặt &amp; Riêng tư
+              </Link>
+
+              {photos.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMoreMenuOpen(false);
+                    setConfirmClearOpen(true);
+                  }}
+                  className="mt-1 flex w-full cursor-pointer items-center gap-2 rounded-lg border-t border-[var(--line-soft)] px-2.5 pt-2.5 pb-2 text-left font-semibold text-[var(--danger)] hover:bg-[var(--danger-bg)]"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Xóa dữ liệu chuyến này
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </header>
 
@@ -576,15 +679,15 @@ export function MemoryWorkspace({ tripId }: { tripId: string }) {
           />
 
           {photos.length > 0 && (
-            <div className="flex flex-col gap-2 border-b border-[var(--line-soft)] px-3.5 py-3">
+            <div className="flex flex-col gap-2 border-b border-[var(--line-soft)] px-3.5 py-2.5">
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
                   disabled={isImporting}
                   onClick={() => fileInputRef.current?.click()}
-                  className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-[var(--paper-muted)] px-2.5 py-2 text-xs font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--line-soft)] disabled:opacity-60"
+                  className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-[var(--accent-pine)] px-2.5 py-2 text-xs font-semibold text-[var(--on-accent)] transition-opacity hover:opacity-95 disabled:opacity-60"
                 >
-                  <ImagePlus className="h-3.5 w-3.5 shrink-0 text-[var(--accent-pine)]" />
+                  <ImagePlus className="h-3.5 w-3.5 shrink-0" />
                   {isImporting
                     ? `Nạp ${importProgress.done}/${importProgress.total}…`
                     : "Thêm ảnh"}
@@ -599,79 +702,85 @@ export function MemoryWorkspace({ tripId }: { tripId: string }) {
                       label: "Địa điểm mới",
                     });
                   }}
-                  className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-[var(--accent-pine-bg)] px-2.5 py-2 text-xs font-semibold text-[var(--accent-pine)] transition-opacity hover:opacity-90"
+                  className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-[var(--line-soft)] bg-[var(--paper-bg)] px-2.5 py-2 text-xs font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--paper-muted)]"
                 >
-                  <MapPinPlus className="h-3.5 w-3.5 shrink-0" />
-                  Tạo mục / điểm
+                  <MapPinPlus className="h-3.5 w-3.5 shrink-0 text-[var(--accent-pine)]" />
+                  Thêm địa điểm
                 </button>
 
-                <button
-                  type="button"
-                  onClick={handleClearAll}
-                  className="inline-flex shrink-0 cursor-pointer items-center justify-center rounded-lg p-2 text-[var(--ink-muted)] transition-colors hover:bg-[var(--danger-bg)] hover:text-[var(--danger)]"
-                  title="Xóa toàn bộ điểm trong chuyến này"
-                  aria-label="Xóa toàn bộ điểm"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
-              </div>
-
-              <div className="flex items-center gap-1.5 text-[11px]">
-                <TailwindDatePicker
-                  id="filter-date-from"
-                  compact
-                  allowClear
-                  ariaLabel="Lọc từ ngày"
-                  placeholder="Từ ngày"
-                  value={dateFrom}
-                  onChange={setDateFrom}
-                  className="flex-1"
-                />
-                <span className="shrink-0 text-[var(--ink-muted)]">–</span>
-                <TailwindDatePicker
-                  id="filter-date-to"
-                  compact
-                  allowClear
-                  align="right"
-                  ariaLabel="Lọc đến ngày"
-                  placeholder="Đến ngày"
-                  value={dateTo}
-                  onChange={setDateTo}
-                  className="flex-1"
-                />
-                {(dateFrom || dateTo) && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setDateFrom("");
-                      setDateTo("");
-                    }}
-                    className="h-8 shrink-0 cursor-pointer rounded-lg border border-[var(--line-soft)] px-2 font-medium text-[var(--ink-muted)] hover:bg-[var(--paper-muted)]"
+                {sheetState === "collapsed" && storySlides.length > 0 && (
+                  <Link
+                    href={`/trips/${tripId}/story`}
+                    className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-[var(--accent-amber)] px-2.5 py-2 text-xs font-semibold text-[var(--on-accent)] md:hidden"
                   >
-                    Xóa
-                  </button>
+                    <Film className="h-3.5 w-3.5" />
+                    Xem
+                  </Link>
                 )}
               </div>
 
-              {missingPhotos.length > 0 && (
-                <div className="flex items-center justify-between gap-2 rounded-lg bg-[var(--accent-amber-bg)] px-2.5 py-1.5 text-xs font-medium text-[var(--accent-amber)]">
-                  <button
-                    type="button"
-                    onClick={() => setOnlyMissing((prev) => !prev)}
-                    className="flex-1 cursor-pointer text-left"
-                  >
-                    {onlyMissing
-                      ? "Đang lọc ảnh thiếu vị trí (bấm xem tất cả)"
-                      : `Có ${missingPhotos.length} ảnh chưa có vị trí`}
-                  </button>
-                  <Link
-                    href={`/trips/${tripId}/fix`}
-                    className="shrink-0 font-bold underline underline-offset-2"
-                  >
-                    Gắn nhanh
-                  </Link>
+              <div
+                className={`${
+                  sheetState === "collapsed" ? "hidden md:flex" : "flex"
+                } flex-col gap-2`}
+              >
+                <div className="flex items-center gap-1.5 text-[11px]">
+                  <TailwindDatePicker
+                    id="filter-date-from"
+                    compact
+                    allowClear
+                    ariaLabel="Lọc từ ngày"
+                    placeholder="Từ ngày"
+                    value={dateFrom}
+                    onChange={setDateFrom}
+                    className="flex-1"
+                  />
+                  <span className="shrink-0 text-[var(--ink-muted)]">–</span>
+                  <TailwindDatePicker
+                    id="filter-date-to"
+                    compact
+                    allowClear
+                    align="right"
+                    ariaLabel="Lọc đến ngày"
+                    placeholder="Đến ngày"
+                    value={dateTo}
+                    onChange={setDateTo}
+                    className="flex-1"
+                  />
+                  {(dateFrom || dateTo) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDateFrom("");
+                        setDateTo("");
+                      }}
+                      className="h-8 shrink-0 cursor-pointer rounded-lg border border-[var(--line-soft)] px-2 font-medium text-[var(--ink-muted)] hover:bg-[var(--paper-muted)]"
+                    >
+                      Xóa
+                    </button>
+                  )}
                 </div>
-              )}
+
+                {missingPhotos.length > 0 && (
+                  <div className="flex items-center justify-between gap-2 rounded-lg bg-[var(--accent-amber-bg)] px-2.5 py-1.5 text-xs font-medium text-[var(--accent-amber)]">
+                    <button
+                      type="button"
+                      onClick={() => setOnlyMissing((prev) => !prev)}
+                      className="flex-1 cursor-pointer text-left"
+                    >
+                      {onlyMissing
+                        ? "Đang lọc ảnh thiếu vị trí (bấm xem tất cả)"
+                        : `Có ${missingPhotos.length} ảnh chưa có vị trí`}
+                    </button>
+                    <Link
+                      href={`/trips/${tripId}/fix`}
+                      className="shrink-0 font-bold underline underline-offset-2"
+                    >
+                      Gắn vị trí
+                    </Link>
+                  </div>
+                )}
+              </div>
             </div>
           )}
 
@@ -935,49 +1044,70 @@ export function MemoryWorkspace({ tripId }: { tripId: string }) {
                                         </div>
                                       </div>
 
-                                      {group.items.length > 1 && (
-                                        <div className="flex shrink-0 flex-col opacity-80 transition-opacity focus-within:opacity-100 sm:opacity-0 sm:group-hover:opacity-100">
-                                          <button
-                                            type="button"
-                                            disabled={itemIdx === 0}
-                                            onClick={(e) => {
-                                              e.stopPropagation();
-                                              void handleMoveInGroup(group.items, itemIdx, -1);
-                                            }}
-                                            className="cursor-pointer rounded p-0.5 text-[var(--ink-muted)] hover:bg-[var(--paper-muted)] disabled:opacity-25"
-                                            title="Đưa lên trước"
-                                            aria-label="Đưa lên trước"
-                                          >
-                                            <ArrowUp className="h-3 w-3" />
-                                          </button>
-                                          <button
-                                            type="button"
-                                            disabled={itemIdx === group.items.length - 1}
-                                            onClick={(e) => {
-                                              e.stopPropagation();
-                                              void handleMoveInGroup(group.items, itemIdx, 1);
-                                            }}
-                                            className="cursor-pointer rounded p-0.5 text-[var(--ink-muted)] hover:bg-[var(--paper-muted)] disabled:opacity-25"
-                                            title="Đưa xuống sau"
-                                            aria-label="Đưa xuống sau"
-                                          >
-                                            <ArrowDown className="h-3 w-3" />
-                                          </button>
-                                        </div>
-                                      )}
+                                      <div className="relative shrink-0">
+                                        <button
+                                          type="button"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            setItemMenuPhotoId((prev) =>
+                                              prev === photo.id ? null : photo.id
+                                            );
+                                          }}
+                                          aria-label="Thao tác cho điểm này"
+                                          aria-expanded={itemMenuPhotoId === photo.id}
+                                          className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-[var(--ink-muted)] hover:bg-[var(--paper-muted)] hover:text-[var(--ink-primary)]"
+                                        >
+                                          <MoreVertical className="h-3.5 w-3.5" />
+                                        </button>
 
-                                      <button
-                                        type="button"
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          void handleDeletePhoto(photo.id);
-                                        }}
-                                        className="shrink-0 cursor-pointer rounded p-1 text-[var(--ink-muted)] opacity-80 transition-opacity hover:bg-[var(--danger-bg)] hover:text-[var(--danger)] focus:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
-                                        title="Xóa"
-                                        aria-label="Xóa điểm"
-                                      >
-                                        <X className="h-3.5 w-3.5" />
-                                      </button>
+                                        {itemMenuPhotoId === photo.id && (
+                                          <div
+                                            role="menu"
+                                            onClick={(e) => e.stopPropagation()}
+                                            className="absolute right-0 bottom-full z-40 mb-1 w-40 rounded-xl border border-[var(--line-soft)] bg-[var(--paper-card)] p-1 text-xs shadow-xl"
+                                          >
+                                            {group.items.length > 1 && (
+                                              <>
+                                                <button
+                                                  type="button"
+                                                  disabled={itemIdx === 0}
+                                                  onClick={() => {
+                                                    setItemMenuPhotoId(null);
+                                                    void handleMoveInGroup(group.items, itemIdx, -1);
+                                                  }}
+                                                  className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[var(--ink-primary)] hover:bg-[var(--paper-muted)] disabled:opacity-35"
+                                                >
+                                                  <ArrowUp className="h-3.5 w-3.5" />
+                                                  Đưa lên trước
+                                                </button>
+                                                <button
+                                                  type="button"
+                                                  disabled={itemIdx === group.items.length - 1}
+                                                  onClick={() => {
+                                                    setItemMenuPhotoId(null);
+                                                    void handleMoveInGroup(group.items, itemIdx, 1);
+                                                  }}
+                                                  className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[var(--ink-primary)] hover:bg-[var(--paper-muted)] disabled:opacity-35"
+                                                >
+                                                  <ArrowDown className="h-3.5 w-3.5" />
+                                                  Đưa xuống sau
+                                                </button>
+                                              </>
+                                            )}
+                                            <button
+                                              type="button"
+                                              onClick={() => {
+                                                setItemMenuPhotoId(null);
+                                                void handleDeletePhoto(photo.id);
+                                              }}
+                                              className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-left font-semibold text-[var(--danger)] hover:bg-[var(--danger-bg)]"
+                                            >
+                                              <Trash2 className="h-3.5 w-3.5" />
+                                              Xóa điểm này
+                                            </button>
+                                          </div>
+                                        )}
+                                      </div>
                                     </div>
                                   );
                                 })}
@@ -1152,6 +1282,47 @@ export function MemoryWorkspace({ tripId }: { tripId: string }) {
           }}
           onClose={() => setShareOpen(false)}
         />
+      )}
+      {confirmClearOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="clear-trip-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--scrim-dark)] p-4 backdrop-blur-xs"
+          onClick={() => setConfirmClearOpen(false)}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] p-5 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 id="clear-trip-title" className="text-sm font-bold text-[var(--ink-primary)]">
+              Xóa toàn bộ điểm trong &ldquo;{settings.tripTitle}&rdquo;?
+            </h2>
+            <p className="mt-1.5 text-xs leading-relaxed text-[var(--ink-muted)]">
+              Tất cả {photos.length} điểm và ảnh thu nhỏ trong hành trình này sẽ bị xóa khỏi trình
+              duyệt.
+            </p>
+            <div className="mt-4 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmClearOpen(false)}
+                className="cursor-pointer rounded-xl border border-[var(--line-soft)] bg-[var(--paper-bg)] px-3.5 py-2 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--paper-muted)]"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmClearOpen(false);
+                  void handleClearAll();
+                }}
+                className="cursor-pointer rounded-xl bg-[var(--danger)] px-3.5 py-2 text-xs font-semibold text-[var(--on-accent)]"
+              >
+                Xóa toàn bộ
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
