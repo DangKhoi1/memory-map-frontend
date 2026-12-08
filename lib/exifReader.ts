@@ -84,12 +84,14 @@ async function createScaledDataUrls(
       canvas.height = height;
       const ctx = canvas.getContext("2d");
       if (!ctx) return null;
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
       ctx.drawImage(loaded.source, 0, 0, width, height);
       return canvas.toDataURL("image/jpeg", quality);
     };
 
-    const thumbnailUrl = renderSize(200, 0.72);
-    const storyUrl = renderSize(960, 0.82);
+    const thumbnailUrl = renderSize(360, 0.84);
+    const storyUrl = renderSize(1920, 0.92);
     return { thumbnailUrl, storyUrl };
   } catch {
     return { thumbnailUrl: null, storyUrl: null };

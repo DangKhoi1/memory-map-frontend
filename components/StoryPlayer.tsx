@@ -133,14 +133,22 @@ export function StoryPlayer({
           </div>
         </div>
 
-        {/* Ảnh chính: co gọn nhẹ để chừa không gian cho chú thích và nút điều khiển */}
-        <div className="relative mx-3.5 min-h-0 flex-1 overflow-hidden rounded-2xl bg-[var(--map-canvas)]">
+        {/* Ảnh chính: luôn hiển thị trọn vẹn khung hình theo tỷ lệ gốc của ảnh */}
+        <div className="relative mx-3.5 min-h-0 flex-1 overflow-hidden rounded-2xl bg-[var(--cinema-surface)]">
           {current.storyUrl || current.thumbnailUrl ? (
-            <img
-              src={current.storyUrl ?? current.thumbnailUrl!}
-              alt={current.fileName}
-              className="h-full w-full object-cover"
-            />
+            <>
+              <img
+                src={current.storyUrl ?? current.thumbnailUrl!}
+                alt=""
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-35 blur-xl"
+              />
+              <img
+                src={current.storyUrl ?? current.thumbnailUrl!}
+                alt={current.fileName}
+                className="relative z-10 h-full w-full object-contain"
+              />
+            </>
           ) : (
             <div className="flex h-full items-center justify-center px-4 text-center text-xs text-[var(--ink-muted)]">
               Không có bản xem trước cho ảnh này
@@ -148,7 +156,7 @@ export function StoryPlayer({
           )}
 
           {current.provinceNew && (
-            <div className="absolute top-3 left-3 inline-flex max-w-[calc(100%-24px)] items-center gap-1.5 rounded-full bg-[var(--scrim-dark)] px-3 py-1 text-xs font-semibold text-amber-300 backdrop-blur-xs">
+            <div className="absolute top-3 left-3 z-20 inline-flex max-w-[calc(100%-24px)] items-center gap-1.5 rounded-full bg-[var(--scrim-dark)] px-3 py-1 text-xs font-semibold text-amber-300 backdrop-blur-xs">
               <MapPin className="h-3.5 w-3.5 shrink-0" />
               <span className="truncate">{current.provinceNew}</span>
             </div>

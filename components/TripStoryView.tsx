@@ -326,24 +326,32 @@ export function TripStoryView({ tripId }: { tripId: string }) {
                       }}
                       className="group relative flex cursor-pointer flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#0b1324] text-white shadow-xl transition-transform duration-200 hover:-translate-y-1 hover:border-white/35"
                     >
-                      <div className="relative aspect-[3/4] w-full overflow-hidden bg-black/40">
+                      <div className="relative aspect-[3/4] w-full overflow-hidden bg-[#060b16]">
                         {coverUrl ? (
-                          <img
-                            src={coverUrl}
-                            alt={group.groupName}
-                            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-                          />
+                          <>
+                            <img
+                              src={coverUrl}
+                              alt=""
+                              aria-hidden="true"
+                              className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-35 blur-lg"
+                            />
+                            <img
+                              src={coverUrl}
+                              alt={group.groupName}
+                              className="relative z-10 h-full w-full object-contain transition-transform duration-300 group-hover:scale-[1.03]"
+                            />
+                          </>
                         ) : (
                           <div className="flex h-full items-center justify-center text-xs text-white/60">
                             Không có ảnh
                           </div>
                         )}
-                        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#0b1324] via-[#0b1324]/60 to-transparent" />
-                        <span className="absolute top-2.5 left-2.5 inline-flex items-center gap-1 rounded-full bg-black/65 px-2.5 py-0.5 text-[10px] font-semibold tabular-nums backdrop-blur-sm">
+                        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-24 bg-gradient-to-t from-[#0b1324] via-[#0b1324]/60 to-transparent" />
+                        <span className="absolute top-2.5 left-2.5 z-20 inline-flex items-center gap-1 rounded-full bg-black/65 px-2.5 py-0.5 text-[10px] font-semibold tabular-nums backdrop-blur-sm">
                           <FolderOpen className="h-3 w-3 text-[var(--accent-amber)]" />
                           {group.items.length} ảnh
                         </span>
-                        <span className="absolute right-2.5 bottom-2.5 flex h-8 w-8 items-center justify-center rounded-full bg-[var(--accent-amber)] text-[var(--on-accent)] shadow-lg transition-transform group-hover:scale-110">
+                        <span className="absolute right-2.5 bottom-2.5 z-20 flex h-8 w-8 items-center justify-center rounded-full bg-[var(--accent-amber)] text-[var(--on-accent)] shadow-lg transition-transform group-hover:scale-110">
                           <Play className="h-3.5 w-3.5 fill-current" />
                         </span>
                       </div>

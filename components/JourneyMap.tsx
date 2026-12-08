@@ -13,8 +13,11 @@ import {
   Layers,
   LocateFixed,
   MapPin,
+  RotateCcw,
   Search,
   X,
+  ZoomIn,
+  ZoomOut,
 } from "lucide-react";
 import {
   formatDateDDMMYY,
@@ -183,6 +186,20 @@ export function JourneyMap({
     index: 0,
   });
   const [detailOpenForId, setDetailOpenForId] = useState<string | null>(null);
+  const [zoomView, setZoomView] = useState<{
+    key: string;
+    scale: number;
+    x: number;
+    y: number;
+  }>({ key: "", scale: 1, x: 0, y: 0 });
+  const panDragRef = useRef<{
+    active: boolean;
+    startX: number;
+    startY: number;
+    originX: number;
+    originY: number;
+  }>({ active: false, startX: 0, startY: 0, originX: 0, originY: 0 });
+  const pinchStartRef = useRef<{ dist: number; scale: number } | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [suggestions, setSuggestions] = useState<PlaceSearchSuggestion[]>([]);
   const [searchLoading, setSearchLoading] = useState(false);
@@ -716,6 +733,25 @@ export function JourneyMap({
       detailOpenForId === activePhoto.id &&
       !pinTargetLabel
   );
+  const currentZoomKey = `${detailOpenForId ?? ""}::${safeGalleryIdx}`;
+  const activeZoom =
+    zoomView.key === currentZoomKey ? zoomView : { key: currentZoomKey, scale: 1, x: 0, y: 0 };
+
+  const applyZoomScale = useCallback(
+    (nextScale: number) => {
+      const clamped = Math.min(4, Math.max(1, Math.round(nextScale * 100) / 100));
+      setZoomView((prev) => {
+        const base = prev.key === currentZoomKey ? prev : { key: currentZoomKey, scale: 1, x: 0, y: 0 };
+        return {
+          key: currentZoomKey,
+          scale: clamped,
+          x: clamped === 1 ? 0 : base.x,
+          y: clamped === 1 ? 0 : base.y,
+        };
+      });
+    },
+    [currentZoomKey]
+  );
 
   useEffect(() => {
     if (!isDetailOpen) return;
@@ -946,7 +982,7 @@ export function JourneyMap({
           <button
             type="button"
             onClick={() => attachPhotoInputRef.current?.click()}
-            className="absolute top-2 left-2 z-10 inline-flex cursor-pointer items-center gap-1 rounded-full bg-[var(--cinema-toast)] px-2 py-1 text-[10px] font-semibold text-[var(--on-accent)] opacity-90 hover:opacity-100"
+            className="absolute top-2 left-2 z-20 inline-flex cursor-pointer items-center gap-1 rounded-full bg-[var(--cinema-toast)] px-2 py-1 text-[10px] font-semibold text-[var(--on-accent)] opacity-90 hover:opacity-100"
             title="Thêm ảnh cho địa điểm này"
           >
             <ImagePlus className="h-3 w-3" />
@@ -956,7 +992,7 @@ export function JourneyMap({
           <button
             type="button"
             onClick={() => onSelectPhoto(null)}
-            className="absolute top-2 right-2 z-10 flex h-6 w-6 cursor-pointer items-center justify-center rounded-full bg-[var(--cinema-toast)] text-[var(--on-accent)] opacity-85 hover:opacity-100"
+            className="absolute top-2 right-2 z-20 flex h-6 w-6 cursor-pointer items-center justify-center rounded-full bg-[var(--cinema-toast)] text-[var(--on-accent)] opacity-85 hover:opacity-100"
             title="Đóng thẻ"
             aria-label="Đóng thẻ"
           >
@@ -964,18 +1000,24 @@ export function JourneyMap({
           </button>
 
           {currentCardImage ? (
-            <div className="relative h-28 w-full overflow-hidden rounded-t-2xl bg-[var(--paper-muted)]">
+            <div className="relative h-32 w-full overflow-hidden rounded-t-2xl bg-[var(--cinema-surface)]">
               <button
                 type="button"
                 onClick={() => setDetailOpenForId(activePhoto.id)}
-                className="block h-full w-full cursor-zoom-in focus-visible:outline-none"
+                className="relative block h-full w-full cursor-zoom-in focus-visible:outline-none"
                 title="Bấm để xem chi tiết ảnh"
                 aria-label="Xem chi tiết ảnh"
               >
                 <img
                   src={currentCardImage}
+                  alt=""
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-35 blur-md"
+                />
+                <img
+                  src={currentCardImage}
                   alt={activePhoto.placeName || activePhoto.fileName}
-                  className="h-full w-full object-cover transition-transform duration-200 hover:scale-[1.03]"
+                  className="relative h-full w-full object-contain transition-transform duration-200 hover:scale-[1.02]"
                 />
               </button>
               {activeGallery.length > 1 && (
@@ -988,7 +1030,7 @@ export function JourneyMap({
                         index: safeGalleryIdx <= 0 ? activeGallery.length - 1 : safeGalleryIdx - 1,
                       })
                     }
-                    className="absolute top-1/2 left-1.5 -translate-y-1/2 cursor-pointer rounded-full bg-[var(--cinema-toast)] p-1 text-[var(--on-accent)]"
+                    className="absolute top-1/2 left-1.5 z-20 -translate-y-1/2 cursor-pointer rounded-full bg-[var(--cinema-toast)] p-1 text-[var(--on-accent)]"
                     aria-label="Ảnh trước"
                   >
                     <ChevronLeft className="h-3.5 w-3.5" />
@@ -1001,12 +1043,12 @@ export function JourneyMap({
                         index: safeGalleryIdx >= activeGallery.length - 1 ? 0 : safeGalleryIdx + 1,
                       })
                     }
-                    className="absolute top-1/2 right-1.5 -translate-y-1/2 cursor-pointer rounded-full bg-[var(--cinema-toast)] p-1 text-[var(--on-accent)]"
+                    className="absolute top-1/2 right-1.5 z-20 -translate-y-1/2 cursor-pointer rounded-full bg-[var(--cinema-toast)] p-1 text-[var(--on-accent)]"
                     aria-label="Ảnh sau"
                   >
                     <ChevronRight className="h-3.5 w-3.5" />
                   </button>
-                  <span className="absolute right-2 bottom-1.5 rounded-full bg-[var(--cinema-toast)] px-2 py-0.5 text-[10px] font-semibold tabular-nums text-[var(--on-accent)]">
+                  <span className="absolute right-2 bottom-1.5 z-20 rounded-full bg-[var(--cinema-toast)] px-2 py-0.5 text-[10px] font-semibold tabular-nums text-[var(--on-accent)]">
                     {safeGalleryIdx + 1}/{activeGallery.length}
                   </span>
                 </>
@@ -1097,12 +1139,119 @@ export function JourneyMap({
             onClick={(e) => e.stopPropagation()}
             className="flex max-h-[90dvh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] shadow-2xl"
           >
-            <div className="relative flex min-h-[220px] flex-1 items-center justify-center overflow-hidden bg-[var(--cinema-surface)]">
+            <div
+              onWheel={(e) => {
+                e.preventDefault();
+                const delta = e.deltaY < 0 ? 0.25 : -0.25;
+                applyZoomScale(activeZoom.scale + delta);
+              }}
+              onDoubleClick={() => applyZoomScale(activeZoom.scale > 1 ? 1 : 2)}
+              onPointerDown={(e) => {
+                if (activeZoom.scale <= 1 || e.button !== 0) return;
+                if ((e.target as HTMLElement).closest("button")) return;
+                panDragRef.current = {
+                  active: true,
+                  startX: e.clientX,
+                  startY: e.clientY,
+                  originX: activeZoom.x,
+                  originY: activeZoom.y,
+                };
+              }}
+              onPointerMove={(e) => {
+                if (!panDragRef.current.active) return;
+                const dx = e.clientX - panDragRef.current.startX;
+                const dy = e.clientY - panDragRef.current.startY;
+                setZoomView({
+                  key: currentZoomKey,
+                  scale: activeZoom.scale,
+                  x: panDragRef.current.originX + dx,
+                  y: panDragRef.current.originY + dy,
+                });
+              }}
+              onPointerUp={() => {
+                panDragRef.current.active = false;
+              }}
+              onPointerCancel={() => {
+                panDragRef.current.active = false;
+              }}
+              onTouchStart={(e) => {
+                if (e.touches.length === 2) {
+                  const dx = e.touches[0].clientX - e.touches[1].clientX;
+                  const dy = e.touches[0].clientY - e.touches[1].clientY;
+                  pinchStartRef.current = {
+                    dist: Math.hypot(dx, dy),
+                    scale: activeZoom.scale,
+                  };
+                }
+              }}
+              onTouchMove={(e) => {
+                if (e.touches.length === 2 && pinchStartRef.current) {
+                  const dx = e.touches[0].clientX - e.touches[1].clientX;
+                  const dy = e.touches[0].clientY - e.touches[1].clientY;
+                  const dist = Math.hypot(dx, dy);
+                  if (pinchStartRef.current.dist > 0) {
+                    applyZoomScale(
+                      pinchStartRef.current.scale * (dist / pinchStartRef.current.dist)
+                    );
+                  }
+                }
+              }}
+              onTouchEnd={(e) => {
+                if (e.touches.length < 2) {
+                  pinchStartRef.current = null;
+                }
+              }}
+              className={`relative flex min-h-[220px] flex-1 touch-none items-center justify-center overflow-hidden bg-[var(--cinema-surface)] select-none ${
+                activeZoom.scale > 1 ? "cursor-grab active:cursor-grabbing" : "cursor-zoom-in"
+              }`}
+            >
               <img
                 src={currentCardImage}
                 alt={activePhoto.placeName || activePhoto.fileName}
-                className="max-h-[65dvh] w-full object-contain"
+                draggable={false}
+                style={{
+                  transform: `translate3d(${activeZoom.x}px, ${activeZoom.y}px, 0) scale(${activeZoom.scale})`,
+                }}
+                className="max-h-[65dvh] w-full object-contain transition-transform duration-100 ease-out"
               />
+
+              {/* Cụm nút phóng to / thu nhỏ / đặt lại */}
+              <div className="absolute bottom-3 left-3 z-20 flex items-center gap-1 rounded-full bg-[var(--cinema-toast)] px-2 py-1 text-xs font-semibold text-[var(--on-accent)]">
+                <button
+                  type="button"
+                  disabled={activeZoom.scale <= 1}
+                  onClick={() => applyZoomScale(activeZoom.scale - 0.5)}
+                  aria-label="Thu nhỏ ảnh"
+                  title="Thu nhỏ"
+                  className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full hover:bg-white/15 disabled:opacity-35"
+                >
+                  <ZoomOut className="h-3.5 w-3.5" />
+                </button>
+                <span className="min-w-[38px] text-center text-[11px] tabular-nums">
+                  {Math.round(activeZoom.scale * 100)}%
+                </span>
+                <button
+                  type="button"
+                  disabled={activeZoom.scale >= 4}
+                  onClick={() => applyZoomScale(activeZoom.scale + 0.5)}
+                  aria-label="Phóng to ảnh"
+                  title="Phóng to"
+                  className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full hover:bg-white/15 disabled:opacity-35"
+                >
+                  <ZoomIn className="h-3.5 w-3.5" />
+                </button>
+                {activeZoom.scale > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => applyZoomScale(1)}
+                    aria-label="Đặt lại kích thước gốc"
+                    title="Về 100%"
+                    className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full hover:bg-white/15"
+                  >
+                    <RotateCcw className="h-3 w-3" />
+                  </button>
+                )}
+              </div>
 
               <div className="absolute top-3 left-3 flex items-center gap-2">
                 <button
