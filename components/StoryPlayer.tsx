@@ -107,8 +107,9 @@ export function StoryPlayer({
         <div className="flex items-center justify-between gap-2 px-4 py-3">
           <div className="min-w-0">
             <p className="truncate text-sm font-bold">{tripTitle}</p>
-            <p className="truncate text-xs text-stone-400">
-              {current.chapter ?? formatDateDDMMYY(current.capturedAtMs)} · {currentIndex + 1}/
+            <p className="truncate text-xs text-stone-400 tabular-nums">
+              {formatDateDDMMYY(current.capturedAtMs) || current.dayKey} ·{" "}
+              {current.groupName?.trim() || "Chuyến đi chính"} · {currentIndex + 1}/
               {slides.length}
             </p>
           </div>

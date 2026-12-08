@@ -22,6 +22,7 @@ interface NewPlaceModalProps {
     caption: string;
     thumbnailUrl: string | null;
     storyUrl: string | null;
+    galleryUrls: string[];
   }) => Promise<void>;
   onCancel: () => void;
 }
@@ -40,22 +41,28 @@ export function NewPlaceModal({
   const [groupName, setGroupName] = useState(defaultGroupName ?? "Mục mới");
   const [category, setCategory] = useState<PlaceCategory>("travel");
   const [caption, setCaption] = useState("");
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const [thumbUrl, setThumbUrl] = useState<string | null>(null);
+  const [attachedPhotos, setAttachedPhotos] = useState<
+    Array<{ thumbnailUrl: string | null; storyUrl: string | null }>
+  >([]);
   const [saving, setSaving] = useState(false);
 
   const fileRef = useRef<HTMLInputElement>(null);
   const province = lookupVietnamProvince(latitude, longitude);
   const parsedDateMs = new Date(`${dateIso}T12:00:00`).getTime();
 
-  async function handleAttachPhoto(file: File | null) {
-    if (!file) return;
-    const parsed = await parsePhotoForMemoryMap(file);
-    setThumbUrl(parsed.thumbnailUrl);
-    setPreviewUrl(parsed.storyUrl ?? parsed.thumbnailUrl);
-    if (!placeName.trim()) {
-      setPlaceName(file.name.replace(/\.[^.]+$/, ""));
+  async function handleAttachPhotos(fileList: FileList | null) {
+    if (!fileList || fileList.length === 0) return;
+    const files = Array.from(fileList);
+    const parsedList = await Promise.all(files.map((file) => parsePhotoForMemoryMap(file)));
+    const valid = parsedList
+      .filter((p) => p.storyUrl || p.thumbnailUrl)
+      .map((p) => ({ thumbnailUrl: p.thumbnailUrl, storyUrl: p.storyUrl }));
+    if (valid.length === 0) return;
+    setAttachedPhotos((prev) => [...prev, ...valid]);
+    if (!placeName.trim() && files[0]) {
+      setPlaceName(files[0].name.replace(/\.[^.]+$/, ""));
     }
+    if (fileRef.current) fileRef.current.value = "";
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -63,14 +70,18 @@ export function NewPlaceModal({
     if (!placeName.trim() || !groupName.trim() || saving) return;
     setSaving(true);
     try {
+      const galleryUrls = attachedPhotos
+        .map((p) => p.storyUrl ?? p.thumbnailUrl)
+        .filter((u): u is string => Boolean(u));
       await onSave({
         placeName: placeName.trim(),
         groupName: groupName.trim(),
         dateMs: Number.isNaN(parsedDateMs) ? Date.now() : parsedDateMs,
         category,
         caption: caption.trim(),
-        thumbnailUrl: thumbUrl,
-        storyUrl: previewUrl,
+        thumbnailUrl: attachedPhotos[0]?.thumbnailUrl ?? galleryUrls[0] ?? null,
+        storyUrl: attachedPhotos[0]?.storyUrl ?? galleryUrls[0] ?? null,
+        galleryUrls,
       });
     } finally {
       setSaving(false);
@@ -202,23 +213,41 @@ export function NewPlaceModal({
             <input
               ref={fileRef}
               type="file"
+              multiple
               accept="image/*"
               className="hidden"
-              onChange={(e) => void handleAttachPhoto(e.target.files?.[0] ?? null)}
+              onChange={(e) => void handleAttachPhotos(e.target.files)}
             />
-            {previewUrl ? (
-              <div className="relative overflow-hidden rounded-xl">
-                <img src={previewUrl} alt="Xem trước" className="h-28 w-full object-cover" />
+            {attachedPhotos.length > 0 ? (
+              <div className="space-y-2">
+                <div className="grid grid-cols-3 gap-2">
+                  {attachedPhotos.map((item, idx) => {
+                    const src = item.storyUrl ?? item.thumbnailUrl;
+                    if (!src) return null;
+                    return (
+                      <div key={`${src.slice(0, 24)}-${idx}`} className="relative overflow-hidden rounded-xl">
+                        <img src={src} alt={`Ảnh ${idx + 1}`} className="h-20 w-full object-cover" />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setAttachedPhotos((prev) => prev.filter((_, i) => i !== idx))
+                          }
+                          className="absolute top-1 right-1 cursor-pointer rounded-full bg-[var(--cinema-toast)] p-1 text-[var(--on-accent)]"
+                          aria-label={`Gỡ ảnh ${idx + 1}`}
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
                 <button
                   type="button"
-                  onClick={() => {
-                    setPreviewUrl(null);
-                    setThumbUrl(null);
-                  }}
-                  className="absolute top-2 right-2 cursor-pointer rounded-full bg-[var(--cinema-toast)] p-1 text-[var(--on-accent)]"
-                  aria-label="Gỡ ảnh"
+                  onClick={() => fileRef.current?.click()}
+                  className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-dashed border-[var(--line-soft)] bg-[var(--paper-bg)] px-3 py-2 text-xs font-medium text-[var(--ink-secondary)] hover:bg-[var(--paper-muted)]"
                 >
-                  <X className="h-3.5 w-3.5" />
+                  <ImagePlus className="h-3.5 w-3.5 shrink-0 text-[var(--accent-pine)]" />
+                  Thêm ảnh ({attachedPhotos.length})
                 </button>
               </div>
             ) : (
@@ -228,7 +257,7 @@ export function NewPlaceModal({
                 className="inline-flex w-full cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-dashed border-[var(--line-soft)] bg-[var(--paper-bg)] px-3 py-2.5 text-xs font-medium text-[var(--ink-secondary)] hover:bg-[var(--paper-muted)]"
               >
                 <ImagePlus className="h-4 w-4 shrink-0 text-[var(--accent-pine)]" />
-                Đính kèm ảnh
+                Đính kèm nhiều ảnh
               </button>
             )}
           </div>

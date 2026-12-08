@@ -13,6 +13,7 @@ import {
   Layers,
   LocateFixed,
   MapPin,
+  Search,
   X,
 } from "lucide-react";
 import {
@@ -24,6 +25,11 @@ import {
   type MemoryPhoto,
   type PlaceCategory,
 } from "@/lib/db";
+import {
+  resolvePlaceCoordinates,
+  searchPlaceSuggestions,
+  type PlaceSearchSuggestion,
+} from "@/lib/vietmapSearch";
 import { TailwindDropdown } from "./TailwindDropdown";
 
 export type MapViewMode = "street" | "satellite";
@@ -158,6 +164,8 @@ export function JourneyMap({
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markersRef = useRef<Map<string, maplibregl.Marker>>(new Map());
   const userMarkerRef = useRef<maplibregl.Marker | null>(null);
+  const searchMarkerRef = useRef<maplibregl.Marker | null>(null);
+  const searchRootRef = useRef<HTMLDivElement>(null);
   const styleReadyRef = useRef(false);
   const lastFittedCountRef = useRef(0);
 
@@ -175,6 +183,11 @@ export function JourneyMap({
     index: 0,
   });
   const [detailOpenForId, setDetailOpenForId] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [suggestions, setSuggestions] = useState<PlaceSearchSuggestion[]>([]);
+  const [searchLoading, setSearchLoading] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
   const [cardPos, setCardPos] = useState<{
     x: number;
     y: number;
@@ -326,7 +339,7 @@ export function JourneyMap({
     if (isMobile) {
       setCardPos({
         x: 12,
-        y: 102,
+        y: 136,
         flipLeft: false,
         flipUp: false,
       });
@@ -436,6 +449,8 @@ export function JourneyMap({
       markers.clear();
       userMarkerRef.current?.remove();
       userMarkerRef.current = null;
+      searchMarkerRef.current?.remove();
+      searchMarkerRef.current = null;
       try {
         map.remove();
       } catch {
@@ -547,6 +562,93 @@ export function JourneyMap({
     });
     updateAnchoredCardPosition();
   }, [activePhotoId, photos, updateAnchoredCardPosition]);
+
+  useEffect(() => {
+    const trimmed = searchQuery.trim();
+    if (trimmed.length < 2) return;
+
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      setSearchLoading(true);
+      setSearchError(null);
+      try {
+        const center = mapRef.current?.getCenter();
+        const focus = center ? { lat: center.lat, lng: center.lng } : undefined;
+        const list = await searchPlaceSuggestions(trimmed, focus, controller.signal);
+        if (!controller.signal.aborted) {
+          setSuggestions(list);
+          setSearchOpen(true);
+        }
+      } catch (err) {
+        if ((err as { name?: string })?.name !== "AbortError") {
+          setSuggestions([]);
+          setSearchError("Không thể tìm kiếm địa điểm lúc này.");
+          setSearchOpen(true);
+        }
+      } finally {
+        if (!controller.signal.aborted) setSearchLoading(false);
+      }
+    }, 320);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [searchQuery]);
+
+  useEffect(() => {
+    if (!searchOpen) return;
+    function onPointerDown(e: MouseEvent) {
+      if (searchRootRef.current && !searchRootRef.current.contains(e.target as Node)) {
+        setSearchOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", onPointerDown);
+    return () => document.removeEventListener("mousedown", onPointerDown);
+  }, [searchOpen]);
+
+  const handleSelectSuggestion = useCallback(async (item: PlaceSearchSuggestion) => {
+    setSearchOpen(false);
+    setSearchQuery(item.name);
+    setSearchLoading(true);
+    try {
+      const coords = await resolvePlaceCoordinates(item);
+      if (!coords) {
+        setMapError("Không lấy được tọa độ cho địa điểm này.");
+        return;
+      }
+
+      const map = mapRef.current;
+      if (map) {
+        if (!searchMarkerRef.current) {
+          const pin = document.createElement("div");
+          pin.className = "search-location-pin";
+          pin.title = coords.label;
+          pin.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 30" width="34" height="42" aria-hidden="true"><path d="M12 1C5.925 1 1 5.925 1 12c0 7.75 9.65 16.05 10.06 16.4a1.45 1.45 0 0 0 1.88 0C13.35 28.05 23 19.75 23 12c0-6.075-4.925-11-11-11Z" fill="#d97706" stroke="#ffffff" stroke-width="2"/><circle cx="12" cy="11.5" r="4" fill="#ffffff"/></svg>`;
+          searchMarkerRef.current = new maplibregl.Marker({ element: pin, anchor: "bottom" })
+            .setLngLat([coords.lng, coords.lat])
+            .addTo(map);
+        } else {
+          searchMarkerRef.current.getElement().title = coords.label;
+          searchMarkerRef.current.setLngLat([coords.lng, coords.lat]);
+        }
+
+        map.flyTo({
+          center: [coords.lng, coords.lat],
+          zoom: 15,
+          duration: 700,
+        });
+      }
+
+      if (pinModeRef.current) {
+        onPickRef.current(coords.lat, coords.lng);
+      }
+    } catch {
+      setMapError("Không thể tìm tọa độ địa điểm. Vui lòng thử lại.");
+    } finally {
+      setSearchLoading(false);
+    }
+  }, []);
 
   const handleLocateMe = useCallback(() => {
     const map = mapRef.current;
@@ -676,7 +778,7 @@ export function JourneyMap({
       <div ref={containerRef} className="h-full w-full" />
 
       {/* Nút chuyển qua lại giữa Bản đồ bình thường và Bản đồ thực (Vệ tinh) */}
-      <div className="absolute top-4 left-4 z-20 inline-flex items-center gap-1 rounded-xl border border-[var(--line-soft)] bg-[var(--paper-glass)] p-1 shadow-md backdrop-blur-sm">
+      <div className="absolute top-3 left-3 z-20 inline-flex items-center gap-1 rounded-xl border border-[var(--line-soft)] bg-[var(--paper-glass)] p-1 shadow-md backdrop-blur-sm sm:top-4 sm:left-4">
         <Layers className="ml-2 h-3.5 w-3.5 text-[var(--ink-muted)]" />
         <button
           type="button"
@@ -700,6 +802,104 @@ export function JourneyMap({
         >
           Vệ tinh
         </button>
+      </div>
+
+      {/* Thanh tìm kiếm địa điểm (VietMap API v4) */}
+      <div
+        ref={searchRootRef}
+        className="absolute top-[54px] right-12 left-3 z-25 sm:top-4 sm:right-auto sm:left-1/2 sm:w-[270px] sm:-translate-x-1/2 md:w-[320px]"
+      >
+        <div className="flex h-9 items-center gap-1.5 rounded-xl border border-[var(--line-soft)] bg-[var(--paper-glass)] px-2.5 shadow-md backdrop-blur-sm focus-within:border-[var(--accent-pine)]">
+          <Search className="h-3.5 w-3.5 shrink-0 text-[var(--ink-muted)]" />
+          <input
+            id="map-place-search"
+            name="placeSearch"
+            type="text"
+            value={searchQuery}
+            onFocus={() => {
+              if (suggestions.length > 0) setSearchOpen(true);
+            }}
+            onChange={(e) => {
+              const next = e.target.value;
+              setSearchQuery(next);
+              setSearchError(null);
+              if (next.trim().length < 2) {
+                setSuggestions([]);
+                setSearchOpen(false);
+              }
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && suggestions.length > 0) {
+                e.preventDefault();
+                void handleSelectSuggestion(suggestions[0]);
+              } else if (e.key === "Escape") {
+                setSearchOpen(false);
+              }
+            }}
+            placeholder={
+              pinTargetLabel ? `Tìm để gắn: ${pinTargetLabel}` : "Tìm địa điểm trên bản đồ…"
+            }
+            aria-label="Tìm địa điểm trên bản đồ"
+            className="min-w-0 flex-1 bg-transparent text-xs font-medium text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:outline-none"
+          />
+          {searchLoading && (
+            <span className="h-3 w-3 shrink-0 animate-spin rounded-full border-2 border-[var(--accent-pine)] border-t-transparent" />
+          )}
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearchQuery("");
+                setSuggestions([]);
+                setSearchOpen(false);
+                searchMarkerRef.current?.remove();
+                searchMarkerRef.current = null;
+              }}
+              aria-label="Xóa tìm kiếm"
+              className="flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--ink-muted)] hover:bg-[var(--paper-muted)]"
+            >
+              <X className="h-3 w-3" />
+            </button>
+          )}
+        </div>
+
+        {searchOpen && (
+          <ul
+            role="listbox"
+            aria-label="Gợi ý địa điểm"
+            className="mt-1.5 max-h-60 overflow-y-auto rounded-xl border border-[var(--line-soft)] bg-[var(--paper-card)] p-1 shadow-xl"
+          >
+            {searchError ? (
+              <li className="px-3 py-2 text-xs text-[var(--danger)]">{searchError}</li>
+            ) : suggestions.length === 0 ? (
+              <li className="px-3 py-2 text-xs text-[var(--ink-muted)]">
+                Không tìm thấy địa điểm phù hợp.
+              </li>
+            ) : (
+              suggestions.map((item) => (
+                <li key={item.id}>
+                  <button
+                    type="button"
+                    onClick={() => void handleSelectSuggestion(item)}
+                    className="flex w-full cursor-pointer items-start gap-2 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-[var(--paper-muted)]"
+                  >
+                    <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--accent-pine)]" />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-xs font-semibold text-[var(--ink-primary)]">
+                        {item.name}
+                      </p>
+                      {item.address && (
+                        <p className="truncate text-[11px] text-[var(--ink-muted)]">
+                          {item.address}
+                        </p>
+                      )}
+                    </div>
+                  </button>
+                </li>
+              ))
+            )}
+          </ul>
+        )}
       </div>
 
       {/* Nút định vị vị trí đang đứng (ngay dưới cụm Zoom góc trên phải) */}
@@ -904,16 +1104,28 @@ export function JourneyMap({
                 className="max-h-[65dvh] w-full object-contain"
               />
 
-              <button
-                type="button"
-                onClick={() => void handleDownloadCurrentImage()}
-                aria-label="Lưu ảnh về máy"
-                title="Lưu ảnh về máy"
-                className="absolute top-3 left-3 inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full bg-[var(--cinema-toast)] px-3 text-xs font-semibold text-[var(--on-accent)] opacity-90 hover:opacity-100"
-              >
-                <Download className="h-3.5 w-3.5" />
-                Lưu ảnh
-              </button>
+              <div className="absolute top-3 left-3 flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void handleDownloadCurrentImage()}
+                  aria-label="Lưu ảnh về máy"
+                  title="Lưu ảnh về máy"
+                  className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full bg-[var(--cinema-toast)] px-3 text-xs font-semibold text-[var(--on-accent)] opacity-90 hover:opacity-100"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  Lưu ảnh
+                </button>
+                <button
+                  type="button"
+                  onClick={() => attachPhotoInputRef.current?.click()}
+                  aria-label="Thêm nhiều ảnh cho điểm này"
+                  title="Thêm nhiều ảnh cho điểm này"
+                  className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full bg-[var(--cinema-toast)] px-3 text-xs font-semibold text-[var(--on-accent)] opacity-90 hover:opacity-100"
+                >
+                  <ImagePlus className="h-3.5 w-3.5" />
+                  Thêm ảnh
+                </button>
+              </div>
 
               <button
                 type="button"

@@ -57,6 +57,28 @@ export function isStandalonePlace(photo: MemoryPhoto): boolean {
   return Boolean(photo.isStandalone) || photo.id.startsWith("place-");
 }
 
+export function expandPhotosToStorySlides(photos: MemoryPhoto[]): MemoryPhoto[] {
+  const result: MemoryPhoto[] = [];
+  for (const photo of photos) {
+    if (photo.isDuplicate) continue;
+    const urls =
+      photo.galleryUrls && photo.galleryUrls.length > 0
+        ? photo.galleryUrls
+        : photo.storyUrl || photo.thumbnailUrl
+          ? [photo.storyUrl ?? photo.thumbnailUrl!]
+          : [];
+    urls.forEach((url, idx) => {
+      result.push({
+        ...photo,
+        id: idx === 0 ? photo.id : `${photo.id}::gallery-${idx}`,
+        storyUrl: url,
+        thumbnailUrl: idx === 0 ? (photo.thumbnailUrl ?? url) : url,
+      });
+    });
+  }
+  return result;
+}
+
 export interface TripRecord {
   id: string;
   title: string;
@@ -336,6 +358,7 @@ export async function createManualPlace(params: {
   provinceOld?: string | null;
   thumbnailUrl?: string | null;
   storyUrl?: string | null;
+  galleryUrls?: string[];
 }): Promise<MemoryPhoto> {
   const targetDate = params.dateMs ? new Date(params.dateMs) : new Date();
   const ddmm = formatDateDDMMYY(targetDate);
@@ -359,7 +382,12 @@ export async function createManualPlace(params: {
     camera: null,
     thumbnailUrl: params.thumbnailUrl ?? null,
     storyUrl: params.storyUrl ?? null,
-    galleryUrls: params.storyUrl ? [params.storyUrl] : [],
+    galleryUrls:
+      params.galleryUrls && params.galleryUrls.length > 0
+        ? params.galleryUrls
+        : params.storyUrl
+          ? [params.storyUrl]
+          : [],
     locationSource: "manual",
     isStandalone: true,
     provinceNew: params.provinceNew ?? null,
@@ -386,6 +414,60 @@ export async function renameGroupInDay(
   );
   if (targets.length === 0) return;
   await db.photos.bulkPut(targets.map((p) => ({ ...p, groupName: trimmed })));
+}
+
+export async function updateGroupDateTime(
+  tripId: string,
+  dayDisplay: string,
+  groupName: string,
+  newDateTimeMs: number
+): Promise<void> {
+  const all = await db.photos.where("tripId").equals(tripId).toArray();
+  const targets = all
+    .filter(
+      (p) =>
+        (formatDateDDMMYY(p.capturedAtMs) || p.dayKey) === dayDisplay &&
+        (p.groupName?.trim() || "Chuyến đi chính") === groupName
+    )
+    .sort((a, b) => a.capturedAtMs - b.capturedAtMs);
+  if (targets.length === 0) return;
+
+  const baseMs = targets[0].capturedAtMs;
+  const nextDayKey = formatDateDDMMYY(newDateTimeMs);
+
+  await db.photos.bulkPut(
+    targets.map((p, idx) => {
+      // Giữ khoảng cách phút tương đối nếu cùng ngày, tối thiểu tăng 1 phút để không trùng thứ tự
+      const offsetMs = Math.max(idx * 60_000, p.capturedAtMs - baseMs);
+      const nextMs = idx === 0 ? newDateTimeMs : newDateTimeMs + offsetMs;
+      return {
+        ...p,
+        capturedAtMs: nextMs,
+        capturedAtLabel: formatDateTimeDDMMYY(nextMs),
+        dayKey: formatDateDDMMYY(nextMs) || nextDayKey,
+        sortOrder: undefined,
+      };
+    })
+  );
+}
+
+export async function sortTripPhotosByTime(
+  tripId: string,
+  direction: "asc" | "desc" = "asc"
+): Promise<MemoryPhoto[]> {
+  const all = await db.photos.where("tripId").equals(tripId).toArray();
+  const sorted = [...all].sort((a, b) =>
+    direction === "asc" ? a.capturedAtMs - b.capturedAtMs : b.capturedAtMs - a.capturedAtMs
+  );
+  if (sorted.length > 0) {
+    await db.photos.bulkPut(
+      sorted.map((p, idx) => ({
+        ...p,
+        sortOrder: idx + 1,
+      }))
+    );
+  }
+  return sorted;
 }
 
 export function tripRecordToSettings(trip?: TripRecord): TripSettings {

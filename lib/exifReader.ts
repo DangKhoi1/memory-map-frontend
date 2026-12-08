@@ -25,37 +25,76 @@ function isHeicFile(file: File): boolean {
   );
 }
 
+async function loadDrawableSource(
+  file: File
+): Promise<{ source: CanvasImageSource; width: number; height: number; cleanup: () => void } | null> {
+  if (typeof createImageBitmap === "function") {
+    try {
+      const bitmap = await createImageBitmap(file);
+      return {
+        source: bitmap,
+        width: bitmap.width,
+        height: bitmap.height,
+        cleanup: () => bitmap.close(),
+      };
+    } catch {
+      // Fallback sang Image element nếu createImageBitmap không giải mã được
+    }
+  }
+
+  if (typeof Image === "undefined" || typeof URL === "undefined") {
+    return null;
+  }
+
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error("image_decode_failed"));
+      el.src = objectUrl;
+    });
+    return {
+      source: img,
+      width: img.naturalWidth || img.width,
+      height: img.naturalHeight || img.height,
+      cleanup: () => URL.revokeObjectURL(objectUrl),
+    };
+  } catch {
+    URL.revokeObjectURL(objectUrl);
+    return null;
+  }
+}
+
 async function createScaledDataUrls(
   file: File
 ): Promise<{ thumbnailUrl: string | null; storyUrl: string | null }> {
-  if (typeof createImageBitmap !== "function") {
+  const loaded = await loadDrawableSource(file);
+  if (!loaded) {
     return { thumbnailUrl: null, storyUrl: null };
   }
 
   try {
-    const bitmap = await createImageBitmap(file);
-    try {
-      const renderSize = (maxSize: number, quality: number): string | null => {
-        const scale = Math.min(1, maxSize / Math.max(bitmap.width, bitmap.height));
-        const width = Math.max(1, Math.round(bitmap.width * scale));
-        const height = Math.max(1, Math.round(bitmap.height * scale));
-        const canvas = document.createElement("canvas");
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext("2d");
-        if (!ctx) return null;
-        ctx.drawImage(bitmap, 0, 0, width, height);
-        return canvas.toDataURL("image/jpeg", quality);
-      };
+    const renderSize = (maxSize: number, quality: number): string | null => {
+      const scale = Math.min(1, maxSize / Math.max(loaded.width, loaded.height));
+      const width = Math.max(1, Math.round(loaded.width * scale));
+      const height = Math.max(1, Math.round(loaded.height * scale));
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return null;
+      ctx.drawImage(loaded.source, 0, 0, width, height);
+      return canvas.toDataURL("image/jpeg", quality);
+    };
 
-      const thumbnailUrl = renderSize(200, 0.72);
-      const storyUrl = renderSize(960, 0.82);
-      return { thumbnailUrl, storyUrl };
-    } finally {
-      bitmap.close();
-    }
+    const thumbnailUrl = renderSize(200, 0.72);
+    const storyUrl = renderSize(960, 0.82);
+    return { thumbnailUrl, storyUrl };
   } catch {
     return { thumbnailUrl: null, storyUrl: null };
+  } finally {
+    loaded.cleanup();
   }
 }
 
@@ -90,12 +129,14 @@ export async function parsePhotoForMemoryMap(
 
   try {
     const [parsed, scaled] = await Promise.all([
-      exifr.parse(file, {
-        tiff: true,
-        exif: true,
-        gps: true,
-        pick: EXIF_PICK_TAGS,
-      }),
+      exifr
+        .parse(file, {
+          tiff: true,
+          exif: true,
+          gps: true,
+          pick: EXIF_PICK_TAGS,
+        })
+        .catch(() => null),
       createScaledDataUrls(file),
     ]);
 

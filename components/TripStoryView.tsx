@@ -3,8 +3,14 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Layers, Play, Video } from "lucide-react";
+import { ArrowLeft, FolderOpen, Play } from "lucide-react";
+import { FreeMode, Keyboard, Navigation } from "swiper/modules";
+import { Swiper, SwiperSlide } from "swiper/react";
+import "swiper/css";
+import "swiper/css/free-mode";
+import "swiper/css/navigation";
 import {
+  expandPhotosToStorySlides,
   formatDateDDMMYY,
   getAllTrips,
   getPhotosByTripId,
@@ -23,19 +29,58 @@ export function TripStoryView({ tripId }: { tripId: string }) {
   const [slides, setSlides] = useState<MemoryPhoto[]>([]);
   const [index, setIndex] = useState(0);
   const [loaded, setLoaded] = useState(false);
-  const [cleanRecordMode, setCleanRecordMode] = useState(false);
-  const [viewMode, setViewMode] = useState<"player" | "chapters">("player");
+  const [playerScope, setPlayerScope] = useState<
+    { kind: "all" } | { kind: "group"; dayDisplay: string; groupName: string } | null
+  >(null);
+  const [activeDayIndex, setActiveDayIndex] = useState(0);
 
-  const chapters = useMemo(() => {
-    const map = new Map<string, { title: string; items: MemoryPhoto[] }>();
+  const daySections = useMemo(() => {
+    const dayMap = new Map<
+      string,
+      {
+        dayDisplay: string;
+        totalPhotos: number;
+        groups: Map<string, MemoryPhoto[]>;
+      }
+    >();
+
     for (const p of slides) {
-      const key = p.chapter || formatDateDDMMYY(p.capturedAtMs) || p.dayKey;
-      const entry = map.get(key) ?? { title: key, items: [] };
-      entry.items.push(p);
-      map.set(key, entry);
+      const dayDisplay = formatDateDDMMYY(p.capturedAtMs) || p.dayKey;
+      const groupName = (p.groupName ?? "Chuyến đi chính").trim() || "Chuyến đi chính";
+
+      let dayEntry = dayMap.get(dayDisplay);
+      if (!dayEntry) {
+        dayEntry = {
+          dayDisplay,
+          totalPhotos: 0,
+          groups: new Map<string, MemoryPhoto[]>(),
+        };
+        dayMap.set(dayDisplay, dayEntry);
+      }
+
+      const list = dayEntry.groups.get(groupName) ?? [];
+      list.push(p);
+      dayEntry.groups.set(groupName, list);
+      dayEntry.totalPhotos += 1;
     }
-    return Array.from(map.values());
+
+    return Array.from(dayMap.values()).map((day) => ({
+      dayDisplay: day.dayDisplay,
+      totalPhotos: day.totalPhotos,
+      groups: Array.from(day.groups.entries()).map(([groupName, items]) => ({
+        groupName,
+        items,
+      })),
+    }));
   }, [slides]);
+
+  const activePlayerSlides = useMemo(() => {
+    if (!playerScope) return [];
+    if (playerScope.kind === "all") return slides;
+    const day = daySections.find((d) => d.dayDisplay === playerScope.dayDisplay);
+    const grp = day?.groups.find((g) => g.groupName === playerScope.groupName);
+    return grp?.items ?? [];
+  }, [playerScope, slides, daySections]);
 
   useEffect(() => {
     let cancelled = false;
@@ -48,7 +93,8 @@ export function TripStoryView({ tripId }: { tripId: string }) {
       if (cancelled) return;
       if (trip) setTitle(trip.title);
       setAllTrips(trips);
-      setSlides(photos.filter((p) => !p.isDuplicate && (p.storyUrl || p.thumbnailUrl)));
+      const chronological = [...photos].sort((a, b) => a.capturedAtMs - b.capturedAtMs);
+      setSlides(expandPhotosToStorySlides(chronological));
       setLoaded(true);
     }
     void loadStory();
@@ -95,61 +141,19 @@ export function TripStoryView({ tripId }: { tripId: string }) {
     );
   }
 
-  if (cleanRecordMode) {
-    const current = slides[index] ?? slides[0];
-    return (
-      <div
-        onClick={() => setCleanRecordMode(false)}
-        className="flex min-h-dvh cursor-pointer items-center justify-center bg-black p-0 sm:p-4"
-        title="Chạm vào màn hình để thoát chế độ quay sạch"
-      >
-        <div className="relative flex h-dvh w-full max-w-[420px] flex-col overflow-hidden bg-[#0b0f17] text-white sm:h-[746px] sm:rounded-3xl">
-          <div className="flex gap-1 px-4 pt-4">
-            {slides.map((s, idx) => (
-              <div key={s.id} className="h-1 flex-1 overflow-hidden rounded-full bg-white/20">
-                <div
-                  className={`h-full ${idx <= index ? "w-full bg-amber-400" : "w-0"}`}
-                />
-              </div>
-            ))}
-          </div>
-          <div className="px-4 py-3">
-            <p className="truncate text-sm font-bold">{title}</p>
-            <p className="truncate text-xs text-slate-400">
-              {current.groupName ?? current.dayKey}
-            </p>
-          </div>
-          <div className="mx-4 flex-1 overflow-hidden rounded-2xl">
-            <img
-              src={current.storyUrl ?? current.thumbnailUrl!}
-              alt={current.placeName || current.fileName}
-              className="h-full w-full object-cover"
-            />
-          </div>
-          <div className="p-4">
-            <p className="text-base font-semibold">
-              {current.caption?.trim() || current.placeName || current.fileName}
-            </p>
-            <p className="mt-1 text-xs text-slate-400">
-              {current.provinceNew ?? ""} · {index + 1}/{slides.length}
-            </p>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
   const activeSlide = slides[index] ?? slides[0];
   const activeLightIndex = activeSlide
     ? getLightIndexFromHour(new Date(activeSlide.capturedAtMs).getHours())
     : undefined;
+  const safeDayIndex =
+    daySections.length > 0 ? Math.min(activeDayIndex, daySections.length - 1) : 0;
+  const activeDaySection = daySections[safeDayIndex] ?? null;
+
+  const activePlayerTitle =
+    playerScope?.kind === "group" ? `${title} · ${playerScope.groupName}` : title;
 
   return (
-    <div
-      className={`relative flex flex-col bg-[var(--cinema-surface)] ${
-        viewMode === "player" ? "h-dvh overflow-hidden" : "min-h-dvh overflow-x-hidden"
-      }`}
-    >
+    <div className="relative flex h-dvh flex-col overflow-hidden bg-[var(--cinema-surface)]">
       <SeaAtmosphereCanvas lightTarget={activeLightIndex} swell={0.45} className="opacity-55" />
 
       <header className="relative z-30 flex flex-nowrap items-center justify-between gap-1.5 border-b border-white/10 bg-[#07101f]/82 px-3 py-2.5 backdrop-blur-sm sm:gap-2 sm:px-4 sm:py-3">
@@ -173,9 +177,11 @@ export function TripStoryView({ tripId }: { tripId: string }) {
               options={allTrips.map((t) => ({ value: t.id, label: t.title }))}
               onChange={(nextId) => {
                 setIndex(0);
+                setActiveDayIndex(0);
+                setPlayerScope(null);
                 router.push(`/trips/${nextId}/story`);
               }}
-              className="max-w-[126px] flex-1 sm:max-w-[220px]"
+              className="max-w-[140px] flex-1 sm:max-w-[240px]"
             />
           )}
 
@@ -189,107 +195,183 @@ export function TripStoryView({ tripId }: { tripId: string }) {
           </Link>
         </div>
 
-        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-          <button
-            type="button"
-            onClick={() => setViewMode((m) => (m === "player" ? "chapters" : "player"))}
-            className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-white/15 bg-white/10 px-2 text-[11px] font-semibold whitespace-nowrap text-[var(--on-accent)] hover:bg-white/15 sm:rounded-xl sm:px-3 sm:text-xs"
-          >
-            {viewMode === "player" ? (
-              <>
-                <Layers className="h-3.5 w-3.5" />
-                <span className="sm:hidden">Chương</span>
-                <span className="hidden sm:inline">Xem theo chương</span>
-              </>
-            ) : (
-              <>
-                <Play className="h-3.5 w-3.5" />
-                <span className="sm:hidden">9:16</span>
-                <span className="hidden sm:inline">Trình chiếu 9:16</span>
-              </>
-            )}
-          </button>
-
-          {viewMode === "player" && (
-            <button
-              type="button"
-              onClick={() => setCleanRecordMode(true)}
-              className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-lg bg-[var(--accent-amber)] px-2 text-[11px] font-semibold whitespace-nowrap text-[var(--on-accent)] shadow-lg hover:opacity-95 sm:rounded-xl sm:px-3 sm:text-xs"
-              title="Ẩn toàn bộ nút bấm để quay màn hình dọc 9:16"
-            >
-              <Video className="h-3.5 w-3.5" />
-              <span className="sm:hidden">Quay</span>
-              <span className="hidden sm:inline">Quay màn hình sạch</span>
-            </button>
-          )}
-        </div>
+        <button
+          type="button"
+          onClick={() => {
+            setIndex(0);
+            setPlayerScope({ kind: "all" });
+          }}
+          className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg bg-[var(--accent-amber)] px-2.5 text-[11px] font-semibold whitespace-nowrap text-[var(--on-accent)] shadow-md hover:opacity-95 sm:px-3 sm:text-xs"
+          title="Phát tổng hợp toàn bộ các ngày"
+        >
+          <Play className="h-3.5 w-3.5 fill-current" />
+          <span className="sm:hidden">Tổng hợp</span>
+          <span className="hidden sm:inline">Xem tổng hợp</span>
+        </button>
       </header>
 
-      {viewMode === "player" ? (
-        <div className="relative z-10 flex min-h-0 flex-1 flex-col">
-          <StoryPlayer
-            variant="page"
-            tripTitle={title}
-            slides={slides}
-            currentIndex={index}
-            onChangeIndex={setIndex}
-            onClose={() => router.push(`/trips/${tripId}`)}
-          />
-        </div>
-      ) : (
-        <main className="relative z-10 mx-auto w-full max-w-xl flex-1 px-4 py-8 pb-24">
-          <div className="mb-6 text-center text-white">
-            <h1 className="text-xl font-bold">{title}</h1>
-            <p className="mt-1 text-xs text-white/75">
-              Cuộn xuống để xem từng chương xếp chồng ({chapters.length} chương)
+      <main className="relative z-10 mx-auto flex min-h-0 w-full max-w-5xl flex-1 flex-col justify-center px-4 py-4 sm:px-6">
+        <div className="mb-4 flex flex-col gap-0.5 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <h1 className="truncate text-lg font-bold text-white sm:text-xl">{title}</h1>
+            <p className="text-xs text-white/75 tabular-nums">
+              {daySections.length} ngày · {slides.length} ảnh theo từng mục
             </p>
           </div>
+          <span className="text-[11px] text-white/60">
+            Kéo mốc ngày phía trên để đổi ngày · Kéo thẻ mục bên dưới
+          </span>
+        </div>
 
-          <div className="flex flex-col gap-6">
-            {chapters.map((chap, chapIdx) => {
-              const cover = chap.items[0];
-              const coverUrl = cover.storyUrl ?? cover.thumbnailUrl;
+        {/* Mốc ngày kéo lướt ngang bằng Swiper */}
+        <div className="relative mb-5">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute top-[18px] right-0 left-0 h-px bg-white/15"
+          />
+          <Swiper
+            key={`days-${tripId}`}
+            modules={[FreeMode, Keyboard]}
+            slidesPerView="auto"
+            centeredSlides={true}
+            slideToClickedSlide={true}
+            spaceBetween={18}
+            grabCursor={true}
+            keyboard={{ enabled: true }}
+            onSlideChange={(s) => setActiveDayIndex(s.activeIndex)}
+            className="w-full py-1"
+          >
+            {daySections.map((day, dayIdx) => {
+              const isSelected = safeDayIndex === dayIdx;
               return (
-                <article
-                  key={chap.title}
-                  style={{ top: `${72 + Math.min(chapIdx, 5) * 14}px` }}
-                  className="sticky overflow-hidden rounded-3xl border border-white/20 bg-[#0b1324]/90 text-white shadow-2xl backdrop-blur-xl"
-                >
-                  {coverUrl && (
-                    <div className="relative h-64 w-full bg-black/40">
-                      <img
-                        src={coverUrl}
-                        alt={chap.title}
-                        className="h-full w-full object-cover"
-                      />
-                      <span className="absolute top-3 left-3 rounded-full bg-black/55 px-3 py-1 text-[11px] font-semibold tabular-nums backdrop-blur-md">
-                        Chương {chapIdx + 1} · {chap.items.length} ảnh
-                      </span>
-                    </div>
-                  )}
-                  <div className="p-4">
-                    <h2 className="text-base font-bold">{chap.title}</h2>
-                    <p className="mt-1 text-xs text-white/80">
-                      {cover.placeName || cover.caption || "Chạm để mở trình chiếu từ chương này"}
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const firstIdx = slides.findIndex((s) => s.id === cover.id);
-                        if (firstIdx >= 0) setIndex(firstIdx);
-                        setViewMode("player");
-                      }}
-                      className="mt-3 inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[var(--accent-amber)] px-3.5 py-2 text-xs font-semibold text-[var(--on-accent)]"
+                <SwiperSlide key={day.dayDisplay} className="!w-auto">
+                  <button
+                    type="button"
+                    onClick={() => setActiveDayIndex(dayIdx)}
+                    className="group flex cursor-pointer flex-col items-center gap-1.5 px-2 py-1 select-none"
+                  >
+                    <span
+                      className={`h-3.5 w-3.5 rounded-full border-2 transition-all ${
+                        isSelected
+                          ? "scale-125 border-white bg-[var(--accent-amber)] shadow-[0_0_12px_rgba(245,158,11,0.75)]"
+                          : "border-white/40 bg-[#0b1324] group-hover:border-white/80"
+                      }`}
+                    />
+                    <span
+                      className={`rounded-full px-3 py-1 text-xs font-semibold tabular-nums transition-colors ${
+                        isSelected
+                          ? "bg-[var(--accent-amber)] text-[var(--on-accent)] shadow-md"
+                          : "bg-white/10 text-white/75 group-hover:bg-white/15 group-hover:text-white"
+                      }`}
                     >
-                      <Play className="h-3.5 w-3.5" />
-                      Phát từ chương này
-                    </button>
-                  </div>
-                </article>
+                      Ngày {day.dayDisplay}
+                    </span>
+                    <span className="text-[10px] text-white/55 tabular-nums">
+                      {day.groups.length} mục · {day.totalPhotos} ảnh
+                    </span>
+                  </button>
+                </SwiperSlide>
               );
             })}
-          </div>
-        </main>
+          </Swiper>
+        </div>
+
+        {activeDaySection && (
+          <section className="flex flex-col items-center gap-3">
+            <div className="flex flex-col items-center gap-1 text-center">
+              <div
+                aria-hidden="true"
+                className="-mt-3 h-4 w-px bg-gradient-to-b from-[var(--accent-amber)] to-white/20"
+              />
+              <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3.5 py-1 text-xs text-white/85 tabular-nums backdrop-blur-sm">
+                <span className="font-semibold text-white">
+                  Ngày {activeDaySection.dayDisplay}
+                </span>
+                <span className="opacity-40">·</span>
+                <span>
+                  {activeDaySection.groups.length} mục · {activeDaySection.totalPhotos} ảnh
+                </span>
+              </div>
+            </div>
+
+            {/* Hàng kéo ngang các mục căn giữa ngay dưới mốc ngày đang chọn */}
+            <Swiper
+              key={`groups-${activeDaySection.dayDisplay}`}
+              modules={[FreeMode, Navigation, Keyboard]}
+              slidesPerView="auto"
+              centerInsufficientSlides={true}
+              spaceBetween={14}
+              freeMode={true}
+              grabCursor={true}
+              navigation={true}
+              keyboard={{ enabled: true }}
+              className="w-full py-1"
+            >
+              {activeDaySection.groups.map((group) => {
+                const cover = group.items[0];
+                const coverUrl = cover.storyUrl ?? cover.thumbnailUrl;
+                return (
+                  <SwiperSlide
+                    key={`${activeDaySection.dayDisplay}::${group.groupName}`}
+                    className="!w-[200px] sm:!w-[230px]"
+                  >
+                    <article
+                      onClick={() => {
+                        setIndex(0);
+                        setPlayerScope({
+                          kind: "group",
+                          dayDisplay: activeDaySection.dayDisplay,
+                          groupName: group.groupName,
+                        });
+                      }}
+                      className="group relative flex cursor-pointer flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#0b1324] text-white shadow-xl transition-transform duration-200 hover:-translate-y-1 hover:border-white/35"
+                    >
+                      <div className="relative aspect-[3/4] w-full overflow-hidden bg-black/40">
+                        {coverUrl ? (
+                          <img
+                            src={coverUrl}
+                            alt={group.groupName}
+                            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                          />
+                        ) : (
+                          <div className="flex h-full items-center justify-center text-xs text-white/60">
+                            Không có ảnh
+                          </div>
+                        )}
+                        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#0b1324] via-[#0b1324]/60 to-transparent" />
+                        <span className="absolute top-2.5 left-2.5 inline-flex items-center gap-1 rounded-full bg-black/65 px-2.5 py-0.5 text-[10px] font-semibold tabular-nums backdrop-blur-sm">
+                          <FolderOpen className="h-3 w-3 text-[var(--accent-amber)]" />
+                          {group.items.length} ảnh
+                        </span>
+                        <span className="absolute right-2.5 bottom-2.5 flex h-8 w-8 items-center justify-center rounded-full bg-[var(--accent-amber)] text-[var(--on-accent)] shadow-lg transition-transform group-hover:scale-110">
+                          <Play className="h-3.5 w-3.5 fill-current" />
+                        </span>
+                      </div>
+
+                      <div className="p-3">
+                        <h2 className="truncate text-sm font-bold">{group.groupName}</h2>
+                        <p className="mt-0.5 truncate text-[11px] text-white/75">
+                          {cover.placeName || cover.caption || "Bấm để xem mục này"}
+                        </p>
+                      </div>
+                    </article>
+                  </SwiperSlide>
+                );
+              })}
+            </Swiper>
+          </section>
+        )}
+      </main>
+
+      {playerScope && activePlayerSlides.length > 0 && (
+        <StoryPlayer
+          variant="modal"
+          tripTitle={activePlayerTitle}
+          slides={activePlayerSlides}
+          currentIndex={Math.min(index, activePlayerSlides.length - 1)}
+          onChangeIndex={setIndex}
+          onClose={() => setPlayerScope(null)}
+        />
       )}
     </div>
   );

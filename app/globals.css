@@ -218,6 +218,16 @@ body {
   box-shadow: 0 2px 8px rgba(37, 99, 235, 0.55);
 }
 
+.search-location-pin {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 42px;
+  filter: drop-shadow(0 4px 10px rgba(15, 23, 42, 0.38));
+  cursor: pointer;
+}
+
 .user-location-dot::after {
   content: "";
   position: absolute;

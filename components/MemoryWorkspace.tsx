@@ -6,11 +6,14 @@ import {
   ArrowDown,
   ArrowLeft,
   ArrowUp,
+  ArrowUpDown,
   Calendar,
   ChevronDown,
   ChevronUp,
+  Clock,
   Film,
   FolderOpen,
+  GripVertical,
   ImagePlus,
   MapPin,
   MapPinOff,
@@ -34,14 +37,18 @@ import {
   createTrip,
   DEFAULT_TRIP_SETTINGS,
   deletePhotoById,
+  expandPhotosToStorySlides,
   formatDateDDMMYY,
+  formatDateTimeDDMMYY,
   getPhotosByTripId,
   getTripById,
   renameGroupInDay,
   savePhotosBatch,
+  sortTripPhotosByTime,
   swapPhotoOrder,
   toIsoDate,
   tripRecordToSettings,
+  updateGroupDateTime,
   updatePhotoFields,
   updateTripRecord,
   type MemoryPhoto,
@@ -101,9 +108,24 @@ export function MemoryWorkspace({ tripId }: { tripId: string }) {
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [itemMenuPhotoId, setItemMenuPhotoId] = useState<string | null>(null);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
+  const [sortDirection, setSortDirection] = useState<"asc" | "desc">("asc");
+  const [editingDateTime, setEditingDateTime] = useState<
+    | { kind: "group"; dayDisplay: string; groupName: string; title: string }
+    | { kind: "photo"; photoId: string; title: string }
+    | null
+  >(null);
+  const [draftDateIso, setDraftDateIso] = useState("");
+  const [draftTimeStr, setDraftTimeStr] = useState("12:00");
+  const [keptEmptyGroups, setKeptEmptyGroups] = useState<
+    Array<{ dayDisplay: string; dateIso: string; groupName: string }>
+  >([]);
+  const [draggingPhotoId, setDraggingPhotoId] = useState<string | null>(null);
+  const [dragOverGroupKey, setDragOverGroupKey] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const placeAttachInputRef = useRef<HTMLInputElement>(null);
+  const attachTargetPhotoIdRef = useRef<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const titleSaveTimerRef = useRef<number | null>(null);
 
@@ -209,11 +231,18 @@ export function MemoryWorkspace({ tripId }: { tripId: string }) {
       {
         dayDisplay: string;
         dateIso: string;
+        sortMs: number;
         groups: Map<string, MemoryPhoto[]>;
       }
     >();
 
-    for (const photo of visiblePhotos) {
+    const sortedVisible = [...visiblePhotos].sort((a, b) =>
+      sortDirection === "asc"
+        ? a.capturedAtMs - b.capturedAtMs
+        : b.capturedAtMs - a.capturedAtMs
+    );
+
+    for (const photo of sortedVisible) {
       const dayDisplay = formatDateDDMMYY(photo.capturedAtMs) || photo.dayKey;
       const groupName = (photo.groupName ?? "Chuyến đi chính").trim() || "Chuyến đi chính";
 
@@ -222,6 +251,7 @@ export function MemoryWorkspace({ tripId }: { tripId: string }) {
         dayEntry = {
           dayDisplay,
           dateIso: toIsoDate(photo.capturedAtMs),
+          sortMs: photo.capturedAtMs,
           groups: new Map<string, MemoryPhoto[]>(),
         };
         dayMap.set(dayDisplay, dayEntry);
@@ -232,7 +262,28 @@ export function MemoryWorkspace({ tripId }: { tripId: string }) {
       dayEntry.groups.set(groupName, list);
     }
 
-    return Array.from(dayMap.values()).map((day) => ({
+    for (const empty of keptEmptyGroups) {
+      let dayEntry = dayMap.get(empty.dayDisplay);
+      if (!dayEntry) {
+        const parsedMs = new Date(`${empty.dateIso}T00:00:00`).getTime();
+        dayEntry = {
+          dayDisplay: empty.dayDisplay,
+          dateIso: empty.dateIso,
+          sortMs: Number.isNaN(parsedMs) ? 0 : parsedMs,
+          groups: new Map<string, MemoryPhoto[]>(),
+        };
+        dayMap.set(empty.dayDisplay, dayEntry);
+      }
+      if (!dayEntry.groups.has(empty.groupName)) {
+        dayEntry.groups.set(empty.groupName, []);
+      }
+    }
+
+    const days = Array.from(dayMap.values()).sort((a, b) =>
+      sortDirection === "asc" ? a.sortMs - b.sortMs : b.sortMs - a.sortMs
+    );
+
+    return days.map((day) => ({
       dayDisplay: day.dayDisplay,
       dateIso: day.dateIso,
       groups: Array.from(day.groups.entries()).map(([groupName, items]) => ({
@@ -240,12 +291,9 @@ export function MemoryWorkspace({ tripId }: { tripId: string }) {
         items,
       })),
     }));
-  }, [visiblePhotos]);
+  }, [visiblePhotos, keptEmptyGroups, sortDirection]);
 
-  const storySlides = useMemo(
-    () => photos.filter((p) => !p.isDuplicate && (p.storyUrl || p.thumbnailUrl)),
-    [photos]
-  );
+  const storySlides = useMemo(() => expandPhotosToStorySlides(photos), [photos]);
 
   const storyIndex = useMemo(() => {
     const idx = storySlides.findIndex((p) => p.id === activePhotoId);
@@ -295,37 +343,42 @@ export function MemoryWorkspace({ tripId }: { tripId: string }) {
     const parsedAll: MemoryPhoto[] = [];
     const BATCH_SIZE = 5;
 
-    for (let i = 0; i < files.length; i += BATCH_SIZE) {
-      const chunk = files.slice(i, i + BATCH_SIZE);
-      const parsedChunk = await Promise.all(
-        chunk.map((file) => parsePhotoForMemoryMap(file, tripId))
+    try {
+      for (let i = 0; i < files.length; i += BATCH_SIZE) {
+        const chunk = files.slice(i, i + BATCH_SIZE);
+        const parsedChunk = await Promise.all(
+          chunk.map((file) => parsePhotoForMemoryMap(file, tripId))
+        );
+        await savePhotosBatch(parsedChunk);
+        parsedAll.push(...parsedChunk);
+        setImportProgress({ done: Math.min(i + chunk.length, files.length), total: files.length });
+      }
+
+      const allStored = await getPhotosByTripId(tripId);
+      const auto = await organizeAndPersist(allStored);
+      await refreshFromDb(null);
+
+      const missingGpsCount = parsedAll.filter(
+        (p) => p.latitude === null || p.longitude === null
+      ).length;
+      const details: string[] = [];
+      if (auto && auto.duplicateCount > 0) {
+        details.push(`tự ẩn ${auto.duplicateCount} ảnh trùng`);
+      }
+      if (missingGpsCount > 0) {
+        details.push(`${missingGpsCount} ảnh chưa có GPS`);
+      }
+      showToast(
+        details.length > 0
+          ? `Đã thêm ${parsedAll.length} ảnh (${details.join(", ")}).`
+          : `Đã thêm ${parsedAll.length} ảnh vào hành trình.`
       );
-      await savePhotosBatch(parsedChunk);
-      parsedAll.push(...parsedChunk);
-      setImportProgress({ done: Math.min(i + chunk.length, files.length), total: files.length });
+    } catch {
+      showToast("Có lỗi khi đọc ảnh. Vui lòng thử lại.");
+    } finally {
+      setIsImporting(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
     }
-
-    const allStored = await getPhotosByTripId(tripId);
-    const auto = await organizeAndPersist(allStored);
-    await refreshFromDb(null);
-
-    setIsImporting(false);
-    if (fileInputRef.current) fileInputRef.current.value = "";
-    const missingGpsCount = parsedAll.filter(
-      (p) => p.latitude === null || p.longitude === null
-    ).length;
-    const details: string[] = [];
-    if (auto && auto.duplicateCount > 0) {
-      details.push(`tự ẩn ${auto.duplicateCount} ảnh trùng`);
-    }
-    if (missingGpsCount > 0) {
-      details.push(`${missingGpsCount} ảnh chưa có GPS`);
-    }
-    showToast(
-      details.length > 0
-        ? `Đã thêm ${parsedAll.length} ảnh (${details.join(", ")}).`
-        : `Đã thêm ${parsedAll.length} ảnh vào hành trình.`
-    );
   }
 
   async function handleLoadSampleTrip() {
@@ -340,6 +393,7 @@ export function MemoryWorkspace({ tripId }: { tripId: string }) {
     setIsPlaying(false);
     setPinTarget(null);
     setOnlyMissing(false);
+    setKeptEmptyGroups([]);
     await clearTripPhotos(tripId);
     await refreshFromDb(null);
   }
@@ -414,6 +468,7 @@ export function MemoryWorkspace({ tripId }: { tripId: string }) {
     caption: string;
     thumbnailUrl: string | null;
     storyUrl: string | null;
+    galleryUrls?: string[];
   }) {
     if (!pendingNewPlace) return;
     const prov = lookupVietnamProvince(pendingNewPlace.lat, pendingNewPlace.lng);
@@ -445,10 +500,160 @@ export function MemoryWorkspace({ tripId }: { tripId: string }) {
     await updatePhotoFields(photoId, { groupName });
   }
 
+  async function handleMovePhotoToGroup(
+    photoId: string,
+    targetDateIso: string,
+    targetDayDisplay: string,
+    targetGroupName: string
+  ) {
+    const targetPhoto = photos.find((p) => p.id === photoId);
+    if (!targetPhoto) return;
+
+    const currentDay = formatDateDDMMYY(targetPhoto.capturedAtMs) || targetPhoto.dayKey;
+    const currentGroup = (targetPhoto.groupName ?? "Chuyến đi chính").trim() || "Chuyến đi chính";
+    if (currentDay === targetDayDisplay && currentGroup === targetGroupName) return;
+
+    const changes: Partial<MemoryPhoto> = { groupName: targetGroupName };
+
+    if (currentDay !== targetDayDisplay) {
+      const oldDate = new Date(targetPhoto.capturedAtMs);
+      const hh = String(oldDate.getHours()).padStart(2, "0");
+      const min = String(oldDate.getMinutes()).padStart(2, "0");
+      const nextMs = new Date(`${targetDateIso}T${hh}:${min}:00`).getTime();
+      if (!Number.isNaN(nextMs)) {
+        changes.capturedAtMs = nextMs;
+        changes.capturedAtLabel = formatDateTimeDDMMYY(nextMs);
+        changes.dayKey = targetDayDisplay;
+      }
+    }
+
+    setPhotos((prev) => prev.map((p) => (p.id === photoId ? { ...p, ...changes } : p)));
+
+    const remainingInSource = visiblePhotos.filter((p) => {
+      if (p.id === photoId) return false;
+      const pDay = formatDateDDMMYY(p.capturedAtMs) || p.dayKey;
+      const pGroup = (p.groupName ?? "Chuyến đi chính").trim() || "Chuyến đi chính";
+      return pDay === currentDay && pGroup === currentGroup;
+    }).length;
+
+    setKeptEmptyGroups((prev) => {
+      let next = prev.filter(
+        (g) => !(g.dayDisplay === targetDayDisplay && g.groupName === targetGroupName)
+      );
+      if (
+        remainingInSource === 0 &&
+        !next.some((g) => g.dayDisplay === currentDay && g.groupName === currentGroup)
+      ) {
+        next = [
+          ...next,
+          {
+            dayDisplay: currentDay,
+            dateIso: toIsoDate(targetPhoto.capturedAtMs),
+            groupName: currentGroup,
+          },
+        ];
+      }
+      return next;
+    });
+
+    await updatePhotoFields(photoId, changes);
+    showToast(
+      `Đã chuyển "${targetPhoto.placeName || targetPhoto.fileName}" sang mục "${targetGroupName}".`
+    );
+  }
+
+  async function handleToggleSortByTime() {
+    const nextDir = sortDirection === "asc" ? "desc" : "asc";
+    setSortDirection(nextDir);
+    const sorted = await sortTripPhotosByTime(tripId, nextDir);
+    setPhotos(sorted);
+    showToast(
+      nextDir === "asc"
+        ? "Đã sắp xếp theo thời gian: Cũ → Mới."
+        : "Đã sắp xếp theo thời gian: Mới → Cũ."
+    );
+  }
+
+  function openGroupDateTimeEditor(dayDisplay: string, dateIso: string, group: { groupName: string; items: MemoryPhoto[] }) {
+    const firstMs = group.items[0]?.capturedAtMs;
+    if (firstMs !== undefined) {
+      const d = new Date(firstMs);
+      const hh = String(d.getHours()).padStart(2, "0");
+      const min = String(d.getMinutes()).padStart(2, "0");
+      setDraftDateIso(dateIso || toIsoDate(firstMs));
+      setDraftTimeStr(`${hh}:${min}`);
+    } else {
+      setDraftDateIso(dateIso);
+      setDraftTimeStr("12:00");
+    }
+    setEditingDateTime({
+      kind: "group",
+      dayDisplay,
+      groupName: group.groupName,
+      title: `Ngày giờ mục "${group.groupName}"`,
+    });
+  }
+
+  function openPhotoDateTimeEditor(photo: MemoryPhoto) {
+    const d = new Date(photo.capturedAtMs);
+    const hh = String(d.getHours()).padStart(2, "0");
+    const min = String(d.getMinutes()).padStart(2, "0");
+    setDraftDateIso(toIsoDate(photo.capturedAtMs));
+    setDraftTimeStr(`${hh}:${min}`);
+    setEditingDateTime({
+      kind: "photo",
+      photoId: photo.id,
+      title: `Ngày giờ "${photo.placeName || photo.fileName}"`,
+    });
+  }
+
+  async function handleSaveDateTime(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editingDateTime || !draftDateIso) return;
+    const safeTime = /^\d{2}:\d{2}$/.test(draftTimeStr) ? draftTimeStr : "12:00";
+    const nextMs = new Date(`${draftDateIso}T${safeTime}:00`).getTime();
+    if (Number.isNaN(nextMs)) return;
+
+    const nextDayDisplay = formatDateDDMMYY(nextMs);
+    if (editingDateTime.kind === "group") {
+      setKeptEmptyGroups((prev) =>
+        prev.map((g) =>
+          g.dayDisplay === editingDateTime.dayDisplay && g.groupName === editingDateTime.groupName
+            ? { ...g, dayDisplay: nextDayDisplay, dateIso: draftDateIso }
+            : g
+        )
+      );
+      await updateGroupDateTime(
+        tripId,
+        editingDateTime.dayDisplay,
+        editingDateTime.groupName,
+        nextMs
+      );
+    } else {
+      await updatePhotoFields(editingDateTime.photoId, {
+        capturedAtMs: nextMs,
+        capturedAtLabel: formatDateTimeDDMMYY(nextMs),
+        dayKey: nextDayDisplay,
+        sortOrder: undefined,
+      });
+    }
+
+    setEditingDateTime(null);
+    await refreshFromDb();
+    showToast(`Đã cập nhật thời gian thành ${formatDateTimeDDMMYY(nextMs)}.`);
+  }
+
   async function handleCommitRenameGroup(dayDisplay: string, oldGroupName: string) {
     const next = editingGroupDraft.trim();
     setEditingGroupKey(null);
     if (!next || next === oldGroupName) return;
+    setKeptEmptyGroups((prev) =>
+      prev.map((g) =>
+        g.dayDisplay === dayDisplay && g.groupName === oldGroupName
+          ? { ...g, groupName: next }
+          : g
+      )
+    );
     await renameGroupInDay(tripId, dayDisplay, oldGroupName, next);
     await refreshFromDb();
     showToast(`Đã đổi tên mục thành "${next}".`);
@@ -467,7 +672,10 @@ export function MemoryWorkspace({ tripId }: { tripId: string }) {
     const newUrls = parsed
       .map((p) => p.storyUrl ?? p.thumbnailUrl)
       .filter((u): u is string => Boolean(u));
-    if (newUrls.length === 0) return;
+    if (newUrls.length === 0) {
+      showToast("Không đọc được ảnh đã chọn (trình duyệt chưa hỗ trợ định dạng này).");
+      return;
+    }
 
     const existingGallery =
       target.galleryUrls && target.galleryUrls.length > 0
@@ -671,10 +879,26 @@ export function MemoryWorkspace({ tripId }: { tripId: string }) {
             name="photos"
             type="file"
             multiple
-            accept="image/*"
+            accept="image/*,.heic,.heif"
             className="hidden"
             onChange={(e) => {
               if (e.target.files) void importFiles(e.target.files);
+            }}
+          />
+          <input
+            ref={placeAttachInputRef}
+            id="attach-place-photos-input"
+            name="placePhotos"
+            type="file"
+            multiple
+            accept="image/*,.heic,.heif"
+            className="hidden"
+            onChange={(e) => {
+              const targetId = attachTargetPhotoIdRef.current;
+              if (targetId && e.target.files && e.target.files.length > 0) {
+                void handleAddPhotosToPlace(targetId, e.target.files);
+              }
+              e.target.value = "";
             }}
           />
 
@@ -759,6 +983,19 @@ export function MemoryWorkspace({ tripId }: { tripId: string }) {
                       Xóa
                     </button>
                   )}
+                  <button
+                    type="button"
+                    onClick={() => void handleToggleSortByTime()}
+                    title={
+                      sortDirection === "asc"
+                        ? "Đang xếp Cũ → Mới (bấm để đảo Mới → Cũ)"
+                        : "Đang xếp Mới → Cũ (bấm để đảo Cũ → Mới)"
+                    }
+                    className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-[var(--line-soft)] bg-[var(--paper-bg)] px-2 font-semibold text-[var(--ink-primary)] hover:bg-[var(--paper-muted)]"
+                  >
+                    <ArrowUpDown className="h-3 w-3 text-[var(--accent-pine)]" />
+                    <span>{sortDirection === "asc" ? "Cũ→Mới" : "Mới→Cũ"}</span>
+                  </button>
                 </div>
 
                 {missingPhotos.length > 0 && (
@@ -910,9 +1147,47 @@ export function MemoryWorkspace({ tripId }: { tripId: string }) {
                         {day.groups.map((group) => {
                           const groupEditKey = `${day.dayDisplay}::${group.groupName}`;
                           const isEditingThisGroup = editingGroupKey === groupEditKey;
+                          const isDropTarget = dragOverGroupKey === groupEditKey;
 
                           return (
-                            <div key={groupEditKey} className="flex flex-col gap-1.5">
+                            <div
+                              key={groupEditKey}
+                              onDragOver={(e) => {
+                                if (!draggingPhotoId) return;
+                                e.preventDefault();
+                                e.dataTransfer.dropEffect = "move";
+                                if (dragOverGroupKey !== groupEditKey) {
+                                  setDragOverGroupKey(groupEditKey);
+                                }
+                              }}
+                              onDragLeave={(e) => {
+                                if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                                  setDragOverGroupKey((prev) =>
+                                    prev === groupEditKey ? null : prev
+                                  );
+                                }
+                              }}
+                              onDrop={(e) => {
+                                e.preventDefault();
+                                const droppedId =
+                                  e.dataTransfer.getData("text/plain") || draggingPhotoId;
+                                setDragOverGroupKey(null);
+                                setDraggingPhotoId(null);
+                                if (droppedId) {
+                                  void handleMovePhotoToGroup(
+                                    droppedId,
+                                    day.dateIso,
+                                    day.dayDisplay,
+                                    group.groupName
+                                  );
+                                }
+                              }}
+                              className={`flex flex-col gap-1.5 rounded-xl p-1 transition-colors ${
+                                isDropTarget
+                                  ? "bg-[var(--accent-pine-bg)]/45 ring-2 ring-[var(--accent-pine)]"
+                                  : ""
+                              }`}
+                            >
                               <div className="flex items-center justify-between gap-2">
                                 {isEditingThisGroup ? (
                                   <input
@@ -957,6 +1232,17 @@ export function MemoryWorkspace({ tripId }: { tripId: string }) {
                                     >
                                       <Pencil className="h-2.5 w-2.5" />
                                     </button>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        openGroupDateTimeEditor(day.dayDisplay, day.dateIso, group)
+                                      }
+                                      className="cursor-pointer rounded p-0.5 text-[var(--ink-muted)] hover:bg-[var(--paper-muted)]"
+                                      title="Chỉnh ngày giờ của mục"
+                                      aria-label="Chỉnh ngày giờ của mục"
+                                    >
+                                      <Clock className="h-2.5 w-2.5" />
+                                    </button>
                                   </div>
                                 )}
 
@@ -980,24 +1266,82 @@ export function MemoryWorkspace({ tripId }: { tripId: string }) {
                               </div>
 
                               <div className="flex flex-col gap-1.5 border-l-2 border-[var(--line-soft)] pl-2.5">
+                                {group.items.length === 0 && (
+                                  <div className="flex items-center justify-between gap-2 rounded-xl border border-dashed border-[var(--line-soft)] bg-[var(--paper-bg)]/60 px-2.5 py-2 text-[11px] text-[var(--ink-muted)]">
+                                    <span>Mục trống — kéo điểm vào đây hoặc bấm + Điểm</span>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setKeptEmptyGroups((prev) =>
+                                          prev.filter(
+                                            (g) =>
+                                              !(
+                                                g.dayDisplay === day.dayDisplay &&
+                                                g.groupName === group.groupName
+                                              )
+                                          )
+                                        )
+                                      }
+                                      className="shrink-0 cursor-pointer rounded px-1.5 py-0.5 text-[10px] font-semibold text-[var(--ink-muted)] hover:bg-[var(--paper-muted)] hover:text-[var(--danger)]"
+                                      title="Xóa mục trống"
+                                    >
+                                      Xóa
+                                    </button>
+                                  </div>
+                                )}
                                 {group.items.map((photo, itemIdx) => {
                                   const hasGps =
                                     photo.latitude !== null && photo.longitude !== null;
                                   const isActive = photo.id === activePhotoId;
+                                  const photoCount = photo.galleryUrls?.length ?? 0;
+                                  const otherGroups = hierarchy.flatMap((d) =>
+                                    d.groups
+                                      .filter(
+                                        (g) =>
+                                          !(
+                                            d.dayDisplay === day.dayDisplay &&
+                                            g.groupName === group.groupName
+                                          )
+                                      )
+                                      .map((g) => ({
+                                        dateIso: d.dateIso,
+                                        dayDisplay: d.dayDisplay,
+                                        groupName: g.groupName,
+                                      }))
+                                  );
 
                                   return (
                                     <div
                                       key={photo.id}
+                                      draggable
+                                      onDragStart={(e) => {
+                                        setDraggingPhotoId(photo.id);
+                                        e.dataTransfer.setData("text/plain", photo.id);
+                                        e.dataTransfer.effectAllowed = "move";
+                                      }}
+                                      onDragEnd={() => {
+                                        setDraggingPhotoId(null);
+                                        setDragOverGroupKey(null);
+                                      }}
                                       onClick={() => {
                                         setIsPlaying(false);
                                         setActivePhotoId(photo.id);
                                       }}
                                       className={`group flex cursor-pointer items-center gap-2 rounded-xl border p-1.5 transition-colors ${
+                                        draggingPhotoId === photo.id ? "opacity-50" : ""
+                                      } ${
                                         isActive
                                           ? "border-[var(--accent-pine)] bg-[var(--paper-bg)]"
                                           : "border-[var(--line-soft)] bg-[var(--paper-card)] hover:bg-[var(--paper-bg)]"
                                       }`}
                                     >
+                                      <span
+                                        className="hidden shrink-0 cursor-grab text-[var(--ink-muted)] active:cursor-grabbing sm:inline-flex"
+                                        title="Nắm kéo sang mục khác"
+                                        aria-hidden="true"
+                                      >
+                                        <GripVertical className="h-3.5 w-3.5" />
+                                      </span>
                                       {photo.thumbnailUrl ? (
                                         <img
                                           src={photo.thumbnailUrl}
@@ -1041,6 +1385,11 @@ export function MemoryWorkspace({ tripId }: { tripId: string }) {
                                               Gắn vị trí
                                             </button>
                                           )}
+                                          {photoCount > 1 && (
+                                            <span className="shrink-0 rounded bg-[var(--paper-muted)] px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-[var(--ink-secondary)]">
+                                              {photoCount} ảnh
+                                            </span>
+                                          )}
                                         </div>
                                       </div>
 
@@ -1064,8 +1413,64 @@ export function MemoryWorkspace({ tripId }: { tripId: string }) {
                                           <div
                                             role="menu"
                                             onClick={(e) => e.stopPropagation()}
-                                            className="absolute right-0 bottom-full z-40 mb-1 w-40 rounded-xl border border-[var(--line-soft)] bg-[var(--paper-card)] p-1 text-xs shadow-xl"
+                                            className="absolute right-0 bottom-full z-40 mb-1 w-48 rounded-xl border border-[var(--line-soft)] bg-[var(--paper-card)] p-1 text-xs shadow-xl"
                                           >
+                                            <button
+                                              type="button"
+                                              onClick={() => {
+                                                setItemMenuPhotoId(null);
+                                                attachTargetPhotoIdRef.current = photo.id;
+                                                placeAttachInputRef.current?.click();
+                                              }}
+                                              className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[var(--ink-primary)] hover:bg-[var(--paper-muted)]"
+                                            >
+                                              <ImagePlus className="h-3.5 w-3.5 text-[var(--accent-pine)]" />
+                                              Thêm ảnh vào điểm này
+                                            </button>
+                                            <button
+                                              type="button"
+                                              onClick={() => {
+                                                setItemMenuPhotoId(null);
+                                                openPhotoDateTimeEditor(photo);
+                                              }}
+                                              className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[var(--ink-primary)] hover:bg-[var(--paper-muted)]"
+                                            >
+                                              <Clock className="h-3.5 w-3.5 text-[var(--accent-amber)]" />
+                                              Chỉnh ngày giờ
+                                            </button>
+                                            {otherGroups.length > 0 && (
+                                              <div className="my-1 border-t border-[var(--line-soft)] pt-1">
+                                                <p className="px-2.5 py-0.5 text-[10px] font-semibold text-[var(--ink-muted)]">
+                                                  Chuyển sang mục
+                                                </p>
+                                                <div className="max-h-28 overflow-y-auto">
+                                                  {otherGroups.map((og) => (
+                                                    <button
+                                                      key={`${og.dayDisplay}::${og.groupName}`}
+                                                      type="button"
+                                                      onClick={() => {
+                                                        setItemMenuPhotoId(null);
+                                                        void handleMovePhotoToGroup(
+                                                          photo.id,
+                                                          og.dateIso,
+                                                          og.dayDisplay,
+                                                          og.groupName
+                                                        );
+                                                      }}
+                                                      className="flex w-full cursor-pointer items-center gap-1.5 truncate rounded-lg px-2.5 py-1 text-left text-[11px] text-[var(--ink-primary)] hover:bg-[var(--paper-muted)]"
+                                                    >
+                                                      <FolderOpen className="h-3 w-3 shrink-0 text-[var(--accent-pine)]" />
+                                                      <span className="truncate">
+                                                        {og.groupName}
+                                                        {og.dayDisplay !== day.dayDisplay
+                                                          ? ` (${og.dayDisplay})`
+                                                          : ""}
+                                                      </span>
+                                                    </button>
+                                                  ))}
+                                                </div>
+                                              </div>
+                                            )}
                                             {group.items.length > 1 && (
                                               <>
                                                 <button
@@ -1160,7 +1565,7 @@ export function MemoryWorkspace({ tripId }: { tripId: string }) {
           />
 
           {locatedPhotos.length > 0 && !pinTarget && (
-            <div className="pointer-events-none absolute top-[58px] left-4 z-20 inline-flex items-center gap-2.5 rounded-full border border-[var(--line-soft)] bg-[var(--paper-glass)] px-3.5 py-1.5 text-xs font-medium text-[var(--ink-primary)] shadow-md backdrop-blur-sm tabular-nums">
+            <div className="pointer-events-none absolute top-[98px] left-3 z-20 inline-flex items-center gap-2.5 rounded-full border border-[var(--line-soft)] bg-[var(--paper-glass)] px-3.5 py-1.5 text-xs font-medium text-[var(--ink-primary)] shadow-md backdrop-blur-sm tabular-nums sm:top-[58px] sm:left-4">
               <span>{hierarchy.length} ngày</span>
               <span className="opacity-35" aria-hidden="true">
                 ·
@@ -1181,7 +1586,7 @@ export function MemoryWorkspace({ tripId }: { tripId: string }) {
             <button
               type="button"
               onClick={() => setPinTarget(null)}
-              className="absolute top-14 left-1/2 z-30 -translate-x-1/2 cursor-pointer rounded-full border border-[var(--line-soft)] bg-[var(--paper-glass)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ink-primary)] shadow-md backdrop-blur-sm hover:bg-[var(--paper-muted)]"
+              className="absolute top-[98px] left-3 z-30 cursor-pointer rounded-full border border-[var(--line-soft)] bg-[var(--paper-glass)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ink-primary)] shadow-md backdrop-blur-sm hover:bg-[var(--paper-muted)] sm:top-14 sm:left-1/2 sm:-translate-x-1/2"
             >
               Hủy gắn vị trí
             </button>
@@ -1283,6 +1688,72 @@ export function MemoryWorkspace({ tripId }: { tripId: string }) {
           onClose={() => setShareOpen(false)}
         />
       )}
+      {editingDateTime && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="edit-datetime-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--scrim-dark)] p-4 backdrop-blur-xs"
+          onClick={() => setEditingDateTime(null)}
+        >
+          <form
+            onSubmit={(e) => void handleSaveDateTime(e)}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-xs rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] p-4 shadow-2xl"
+          >
+            <h2 id="edit-datetime-title" className="truncate text-sm font-bold text-[var(--ink-primary)]">
+              {editingDateTime.title}
+            </h2>
+            <p className="mt-0.5 text-[11px] text-[var(--ink-muted)]">
+              Chọn lại ngày và giờ để sắp xếp đúng thứ tự thời gian.
+            </p>
+            <div className="mt-3 space-y-2.5">
+              <div>
+                <label className="text-[11px] font-semibold text-[var(--ink-secondary)]">
+                  Ngày
+                </label>
+                <TailwindDatePicker
+                  value={draftDateIso}
+                  onChange={setDraftDateIso}
+                  ariaLabel="Chọn ngày mới"
+                  className="mt-1"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="edit-datetime-time"
+                  className="text-[11px] font-semibold text-[var(--ink-secondary)]"
+                >
+                  Giờ
+                </label>
+                <input
+                  id="edit-datetime-time"
+                  type="time"
+                  value={draftTimeStr}
+                  onChange={(e) => setDraftTimeStr(e.target.value)}
+                  className="mt-1 h-9 w-full rounded-xl border border-[var(--line-soft)] bg-[var(--paper-bg)] px-2.5 text-xs font-medium text-[var(--ink-primary)] tabular-nums focus:border-[var(--accent-pine)] focus:outline-none"
+                />
+              </div>
+            </div>
+            <div className="mt-4 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setEditingDateTime(null)}
+                className="cursor-pointer rounded-xl border border-[var(--line-soft)] bg-[var(--paper-bg)] px-3 py-1.5 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--paper-muted)]"
+              >
+                Hủy
+              </button>
+              <button
+                type="submit"
+                className="cursor-pointer rounded-xl bg-[var(--accent-pine)] px-3.5 py-1.5 text-xs font-semibold text-[var(--on-accent)]"
+              >
+                Lưu thời gian
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
       {confirmClearOpen && (
         <div
           role="dialog"

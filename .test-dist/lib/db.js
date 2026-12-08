@@ -10,6 +10,7 @@ exports.formatDateTimeDDMMYY = formatDateTimeDDMMYY;
 exports.toIsoDate = toIsoDate;
 exports.getGroupKey = getGroupKey;
 exports.isStandalonePlace = isStandalonePlace;
+exports.expandPhotosToStorySlides = expandPhotosToStorySlides;
 exports.getAllTrips = getAllTrips;
 exports.getTripLibraryData = getTripLibraryData;
 exports.getTripById = getTripById;
@@ -27,6 +28,8 @@ exports.deletePhotoById = deletePhotoById;
 exports.clearTripPhotos = clearTripPhotos;
 exports.createManualPlace = createManualPlace;
 exports.renameGroupInDay = renameGroupInDay;
+exports.updateGroupDateTime = updateGroupDateTime;
+exports.sortTripPhotosByTime = sortTripPhotosByTime;
 exports.tripRecordToSettings = tripRecordToSettings;
 exports.exportTripBackupPayload = exportTripBackupPayload;
 exports.importTripBackupPayload = importTripBackupPayload;
@@ -74,6 +77,27 @@ function getGroupKey(photo) {
 }
 function isStandalonePlace(photo) {
     return Boolean(photo.isStandalone) || photo.id.startsWith("place-");
+}
+function expandPhotosToStorySlides(photos) {
+    const result = [];
+    for (const photo of photos) {
+        if (photo.isDuplicate)
+            continue;
+        const urls = photo.galleryUrls && photo.galleryUrls.length > 0
+            ? photo.galleryUrls
+            : photo.storyUrl || photo.thumbnailUrl
+                ? [photo.storyUrl ?? photo.thumbnailUrl]
+                : [];
+        urls.forEach((url, idx) => {
+            result.push({
+                ...photo,
+                id: idx === 0 ? photo.id : `${photo.id}::gallery-${idx}`,
+                storyUrl: url,
+                thumbnailUrl: idx === 0 ? (photo.thumbnailUrl ?? url) : url,
+            });
+        });
+    }
+    return result;
 }
 exports.DEFAULT_TRIP_ID = "trip-default";
 exports.DEFAULT_TRIP_SETTINGS = {
@@ -255,7 +279,11 @@ async function createManualPlace(params) {
         camera: null,
         thumbnailUrl: params.thumbnailUrl ?? null,
         storyUrl: params.storyUrl ?? null,
-        galleryUrls: params.storyUrl ? [params.storyUrl] : [],
+        galleryUrls: params.galleryUrls && params.galleryUrls.length > 0
+            ? params.galleryUrls
+            : params.storyUrl
+                ? [params.storyUrl]
+                : [],
         locationSource: "manual",
         isStandalone: true,
         provinceNew: params.provinceNew ?? null,
@@ -274,6 +302,40 @@ async function renameGroupInDay(tripId, dayDisplay, oldGroupName, newGroupName) 
     if (targets.length === 0)
         return;
     await exports.db.photos.bulkPut(targets.map((p) => ({ ...p, groupName: trimmed })));
+}
+async function updateGroupDateTime(tripId, dayDisplay, groupName, newDateTimeMs) {
+    const all = await exports.db.photos.where("tripId").equals(tripId).toArray();
+    const targets = all
+        .filter((p) => (formatDateDDMMYY(p.capturedAtMs) || p.dayKey) === dayDisplay &&
+        (p.groupName?.trim() || "Chuyến đi chính") === groupName)
+        .sort((a, b) => a.capturedAtMs - b.capturedAtMs);
+    if (targets.length === 0)
+        return;
+    const baseMs = targets[0].capturedAtMs;
+    const nextDayKey = formatDateDDMMYY(newDateTimeMs);
+    await exports.db.photos.bulkPut(targets.map((p, idx) => {
+        // Giữ khoảng cách phút tương đối nếu cùng ngày, tối thiểu tăng 1 phút để không trùng thứ tự
+        const offsetMs = Math.max(idx * 60_000, p.capturedAtMs - baseMs);
+        const nextMs = idx === 0 ? newDateTimeMs : newDateTimeMs + offsetMs;
+        return {
+            ...p,
+            capturedAtMs: nextMs,
+            capturedAtLabel: formatDateTimeDDMMYY(nextMs),
+            dayKey: formatDateDDMMYY(nextMs) || nextDayKey,
+            sortOrder: undefined,
+        };
+    }));
+}
+async function sortTripPhotosByTime(tripId, direction = "asc") {
+    const all = await exports.db.photos.where("tripId").equals(tripId).toArray();
+    const sorted = [...all].sort((a, b) => direction === "asc" ? a.capturedAtMs - b.capturedAtMs : b.capturedAtMs - a.capturedAtMs);
+    if (sorted.length > 0) {
+        await exports.db.photos.bulkPut(sorted.map((p, idx) => ({
+            ...p,
+            sortOrder: idx + 1,
+        })));
+    }
+    return sorted;
 }
 function tripRecordToSettings(trip) {
     if (!trip)
