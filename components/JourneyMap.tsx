@@ -15,6 +15,8 @@ import {
   MapPin,
   RotateCcw,
   Search,
+  Star,
+  Trash2,
   X,
   ZoomIn,
   ZoomOut,
@@ -51,6 +53,8 @@ interface JourneyMapProps {
   onUpdateCategory: (photoId: string, category: PlaceCategory) => void;
   onUpdateGroupName: (photoId: string, groupName: string) => void;
   onAddPhotosToPlace: (photoId: string, files: FileList) => void;
+  onDeleteGalleryPhoto?: (photoId: string, galleryIndex: number) => void;
+  onSetCoverPhoto?: (photoId: string, galleryIndex: number) => void;
 }
 
 const ROUTE_SOURCE_ID = "journey-route-source";
@@ -161,6 +165,8 @@ export function JourneyMap({
   onUpdateCategory,
   onUpdateGroupName,
   onAddPhotosToPlace,
+  onDeleteGalleryPhoto,
+  onSetCoverPhoto,
 }: JourneyMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const attachPhotoInputRef = useRef<HTMLInputElement>(null);
@@ -1274,6 +1280,39 @@ export function JourneyMap({
                   <ImagePlus className="h-3.5 w-3.5" />
                   Thêm ảnh
                 </button>
+                {activeGallery.length > 1 && safeGalleryIdx > 0 && onSetCoverPhoto && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onSetCoverPhoto(activePhoto.id, safeGalleryIdx);
+                      setGalleryState({ photoId: activePhotoId, index: 0 });
+                    }}
+                    aria-label="Đặt làm ảnh bìa"
+                    title="Đặt làm ảnh bìa"
+                    className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-full bg-[var(--cinema-toast)] px-2.5 text-xs font-semibold text-amber-300 opacity-90 hover:opacity-100"
+                  >
+                    <Star className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">Ảnh bìa</span>
+                  </button>
+                )}
+                {activeGallery.length > 1 && onDeleteGalleryPhoto && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onDeleteGalleryPhoto(activePhoto.id, safeGalleryIdx);
+                      setGalleryState({
+                        photoId: activePhotoId,
+                        index: Math.max(0, safeGalleryIdx - 1),
+                      });
+                    }}
+                    aria-label="Xóa ảnh này khỏi điểm"
+                    title="Xóa ảnh này"
+                    className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-full bg-[var(--danger)] px-2.5 text-xs font-semibold text-[var(--on-accent)] opacity-90 hover:opacity-100"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">Xóa ảnh</span>
+                  </button>
+                )}
               </div>
 
               <button

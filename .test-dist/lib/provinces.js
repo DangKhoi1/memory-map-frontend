@@ -1,8 +1,9 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.VN_PROVINCES_2025 = void 0;
 exports.lookupVietnamProvince = lookupVietnamProvince;
 // 34 đơn vị hành chính cấp tỉnh sau sáp nhập 2025 kèm tên cũ tương ứng
-const VN_PROVINCES_2025 = [
+exports.VN_PROVINCES_2025 = [
     { nameNew: "Hà Nội", nameOld: "Hà Nội", lat: 21.0285, lng: 105.8542 },
     { nameNew: "TP. Hồ Chí Minh", nameOld: "TP.HCM · Bình Dương · Bà Rịa - Vũng Tàu", lat: 10.7769, lng: 106.7009 },
     { nameNew: "Hải Phòng", nameOld: "Hải Phòng · Hải Dương", lat: 20.8449, lng: 106.6881 },
@@ -50,9 +51,9 @@ function lookupVietnamProvince(latitude, longitude) {
     if (latitude < 8.0 || latitude > 23.6 || longitude < 102.0 || longitude > 110.2) {
         return { provinceNew: "Ngoài Việt Nam", provinceOld: "Quốc tế" };
     }
-    let best = VN_PROVINCES_2025[0];
+    let best = exports.VN_PROVINCES_2025[0];
     let bestDist = Infinity;
-    for (const p of VN_PROVINCES_2025) {
+    for (const p of exports.VN_PROVINCES_2025) {
         const d = quickDistSq(latitude, longitude, p.lat, p.lng);
         if (d < bestDist) {
             bestDist = d;

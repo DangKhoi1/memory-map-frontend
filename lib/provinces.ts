@@ -3,7 +3,7 @@ export interface ProvinceMatch {
   provinceOld: string;
 }
 
-interface ProvinceAnchor {
+export interface ProvinceAnchor {
   nameNew: string;
   nameOld: string;
   lat: number;
@@ -11,7 +11,7 @@ interface ProvinceAnchor {
 }
 
 // 34 đơn vị hành chính cấp tỉnh sau sáp nhập 2025 kèm tên cũ tương ứng
-const VN_PROVINCES_2025: ProvinceAnchor[] = [
+export const VN_PROVINCES_2025: ProvinceAnchor[] = [
   { nameNew: "Hà Nội", nameOld: "Hà Nội", lat: 21.0285, lng: 105.8542 },
   { nameNew: "TP. Hồ Chí Minh", nameOld: "TP.HCM · Bình Dương · Bà Rịa - Vũng Tàu", lat: 10.7769, lng: 106.7009 },
   { nameNew: "Hải Phòng", nameOld: "Hải Phòng · Hải Dương", lat: 20.8449, lng: 106.6881 },

@@ -1,4 +1,4 @@
-import { isStandalonePlace, type MemoryPhoto } from "./db";
+import { expandPhotosToStorySlides, isStandalonePlace, type MemoryPhoto } from "./db";
 import { calculateTotalDistanceKm, isNearHome } from "./tripAutomation";
 
 function loadImage(src: string): Promise<HTMLImageElement> {
@@ -254,15 +254,23 @@ export async function exportSummaryCardPng(params: {
 export async function exportStoryVideo9x16(params: {
   tripTitle: string;
   photos: MemoryPhoto[];
+  slideDurationSec?: number;
+  includeAmbientAudio?: boolean;
   onProgress: (percent: number) => void;
 }): Promise<{ blob: Blob; extension: string }> {
-  const { tripTitle, photos, onProgress } = params;
+  const {
+    tripTitle,
+    photos,
+    slideDurationSec = 2.4,
+    includeAmbientAudio = false,
+    onProgress,
+  } = params;
 
   if (typeof MediaRecorder === "undefined") {
     throw new Error("Trình duyệt này chưa hỗ trợ ghi video MediaRecorder.");
   }
 
-  const slides = photos.filter((p) => !p.isDuplicate && (p.storyUrl || p.thumbnailUrl)).slice(0, 15);
+  const slides = expandPhotosToStorySlides(photos).slice(0, 24);
   if (slides.length === 0) {
     throw new Error("Cần ít nhất 1 ảnh có thể xem trước để xuất video.");
   }
@@ -283,6 +291,54 @@ export async function exportStoryVideo9x16(params: {
   const extension = mimeType.includes("mp4") ? "mp4" : "webm";
 
   const stream = canvas.captureStream(30);
+  let audioCtx: AudioContext | null = null;
+  let audioTimer: number | null = null;
+
+  if (includeAmbientAudio && typeof AudioContext !== "undefined") {
+    try {
+      audioCtx = new AudioContext();
+      const dest = audioCtx.createMediaStreamDestination();
+      const masterGain = audioCtx.createGain();
+      masterGain.gain.value = 0.08;
+      masterGain.connect(dest);
+
+      const chords = [
+        [261.63, 329.63, 392.0],
+        [220.0, 261.63, 329.63],
+        [174.61, 220.0, 261.63],
+        [196.0, 246.94, 293.66],
+      ];
+      let step = 0;
+      const playChord = () => {
+        if (!audioCtx || audioCtx.state === "closed") return;
+        const notes = chords[step % chords.length];
+        step += 1;
+        const now = audioCtx.currentTime;
+        for (const freq of notes) {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(freq, now);
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.linearRampToValueAtTime(0.3, now + 0.4);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 2.3);
+          osc.connect(gain);
+          gain.connect(masterGain);
+          osc.start(now);
+          osc.stop(now + 2.35);
+        }
+      };
+
+      playChord();
+      audioTimer = window.setInterval(playChord, 2200);
+      for (const track of dest.stream.getAudioTracks()) {
+        stream.addTrack(track);
+      }
+    } catch {
+      // Bỏ qua nếu trình duyệt chặn AudioContext
+    }
+  }
+
   const recorder = new MediaRecorder(stream, {
     mimeType,
     videoBitsPerSecond: 3_000_000,
@@ -305,7 +361,7 @@ export async function exportStoryVideo9x16(params: {
   );
 
   const FPS = 30;
-  const SECONDS_PER_SLIDE = 2.4;
+  const SECONDS_PER_SLIDE = Math.min(5, Math.max(1.2, slideDurationSec));
   const FRAMES_PER_SLIDE = Math.round(FPS * SECONDS_PER_SLIDE);
   const TOTAL_FRAMES = slides.length * FRAMES_PER_SLIDE;
 
@@ -328,21 +384,44 @@ export async function exportStoryVideo9x16(params: {
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
     if (img) {
-      const zoom = 1 + localProgress * 0.06;
+      const boxX = 28;
+      const boxY = 140;
+      const boxW = 664;
+      const boxH = 920;
       const imgRatio = img.width / img.height;
-      const boxRatio = 720 / 920;
-      let drawW = 720 * zoom;
-      let drawH = (720 / imgRatio) * zoom;
+      const boxRatio = boxW / boxH;
+
+      // Lớp nền mờ cover theo tỷ lệ hộp để giữ không khí liền mạch
+      let bgW = boxW * 1.1;
+      let bgH = (boxW / imgRatio) * 1.1;
+      if (imgRatio > boxRatio) {
+        bgH = boxH * 1.1;
+        bgW = bgH * imgRatio;
+      }
+      const bgX = boxX + (boxW - bgW) / 2;
+      const bgY = boxY + (boxH - bgH) / 2;
+
+      // Ảnh chính contain để giữ 100% khung hình gốc, không cắt người hai bên
+      const zoom = 1 + localProgress * 0.03;
+      let drawW = boxW * zoom;
+      let drawH = (boxW / imgRatio) * zoom;
       if (imgRatio < boxRatio) {
-        drawH = 920 * zoom;
+        drawH = boxH * zoom;
         drawW = drawH * imgRatio;
       }
-      const dx = (720 - drawW) / 2;
-      const dy = 140 + (920 - drawH) / 2;
+      const dx = boxX + (boxW - drawW) / 2;
+      const dy = boxY + (boxH - drawH) / 2;
 
       ctx.save();
-      drawRoundedRect(ctx, 28, 140, 664, 920, 28);
+      drawRoundedRect(ctx, boxX, boxY, boxW, boxH, 28);
       ctx.clip();
+      ctx.fillStyle = "#0b0f17";
+      ctx.fillRect(boxX, boxY, boxW, boxH);
+      ctx.save();
+      ctx.filter = "blur(22px)";
+      ctx.globalAlpha = 0.35;
+      ctx.drawImage(img, bgX, bgY, bgW, bgH);
+      ctx.restore();
       ctx.drawImage(img, dx, dy, drawW, drawH);
       ctx.restore();
     }
@@ -384,5 +463,9 @@ export async function exportStoryVideo9x16(params: {
 
   recorder.stop();
   const blob = await stopped;
+  if (audioTimer !== null) window.clearInterval(audioTimer);
+  if (audioCtx && audioCtx.state !== "closed") {
+    void audioCtx.close();
+  }
   return { blob, extension };
 }

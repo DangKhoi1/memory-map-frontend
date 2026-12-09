@@ -1,9 +1,14 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { ArrowLeft, Map, ShieldCheck, Trash2 } from "lucide-react";
-import { db } from "@/lib/db";
+import { ArrowLeft, Download, HardDrive, Map, ShieldCheck, Trash2, Upload } from "lucide-react";
+import {
+  db,
+  exportFullLibraryBackup,
+  importFullLibraryBackup,
+  type FullLibraryBackupPayload,
+} from "@/lib/db";
 import { ThemeToggle } from "./ThemeToggle";
 
 const DEFAULT_MAP_MODE_KEY = "memory-map-default-mode";
@@ -36,6 +41,90 @@ export function SettingsView() {
   const [mapSaved, setMapSaved] = useState<string | null>(null);
   const [blurSaved, setBlurSaved] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [storageInfo, setStorageInfo] = useState<{
+    usedMb: number;
+    quotaMb: number;
+    persisted: boolean;
+  } | null>(null);
+  const [backupBusy, setBackupBusy] = useState(false);
+  const restoreInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadStorageStatus() {
+      if (typeof navigator === "undefined" || !navigator.storage?.estimate) return;
+      try {
+        const [estimate, persisted] = await Promise.all([
+          navigator.storage.estimate(),
+          navigator.storage.persisted ? navigator.storage.persisted() : Promise.resolve(false),
+        ]);
+        if (cancelled) return;
+        const usedMb = Math.round(((estimate.usage ?? 0) / (1024 * 1024)) * 10) / 10;
+        const quotaMb = Math.round((estimate.quota ?? 0) / (1024 * 1024));
+        setStorageInfo({ usedMb, quotaMb, persisted });
+      } catch {
+        // Trình duyệt không hỗ trợ StorageManager
+      }
+    }
+    void loadStorageStatus();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  async function handleRequestPersist() {
+    if (!navigator.storage?.persist) {
+      setMessage("Trình duyệt này chưa hỗ trợ khóa lưu trữ bền vững.");
+      return;
+    }
+    const granted = await navigator.storage.persist();
+    setStorageInfo((prev) => (prev ? { ...prev, persisted: granted } : prev));
+    setMessage(
+      granted
+        ? "Đã bật chế độ lưu trữ bền vững, hạn chế trình duyệt tự xóa dữ liệu."
+        : "Trình duyệt chưa cấp quyền tự động; bạn nên sao lưu file JSON định kỳ."
+    );
+  }
+
+  async function handleExportAll() {
+    if (backupBusy) return;
+    setBackupBusy(true);
+    try {
+      const payload = await exportFullLibraryBackup();
+      const blob = new Blob([JSON.stringify(payload)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `ban-do-ky-uc-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setMessage(
+        `Đã xuất sao lưu ${payload.trips.length} hành trình (${payload.photos.length} mục/ảnh).`
+      );
+    } finally {
+      setBackupBusy(false);
+    }
+  }
+
+  async function handleRestoreAll(file: File | null) {
+    if (!file || backupBusy) return;
+    setBackupBusy(true);
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text) as FullLibraryBackupPayload;
+      const result = await importFullLibraryBackup(parsed);
+      setMessage(
+        `Đã khôi phục ${result.tripCount} hành trình và ${result.photoCount} mục/ảnh vào trình duyệt.`
+      );
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : "Không đọc được file sao lưu.");
+    } finally {
+      setBackupBusy(false);
+      if (restoreInputRef.current) restoreInputRef.current.value = "";
+    }
+  }
 
   function handleChangeMapMode(mode: "street" | "satellite") {
     window.localStorage.setItem(DEFAULT_MAP_MODE_KEY, mode);
@@ -153,6 +242,61 @@ export function SettingsView() {
                 {km} km
               </button>
             ))}
+          </div>
+        </section>
+
+        <section className="rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] p-4">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-sm font-bold">
+              <HardDrive className="h-4 w-4 text-[var(--accent-pine)]" />
+              Sao lưu &amp; Dung lượng lưu trữ
+            </div>
+            {storageInfo && (
+              <span className="rounded-full bg-[var(--paper-muted)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--ink-secondary)] tabular-nums">
+                Đã dùng {storageInfo.usedMb} MB
+              </span>
+            )}
+          </div>
+          <p className="mt-1 text-xs leading-relaxed text-[var(--ink-muted)]">
+            Xuất toàn bộ hành trình và ảnh ra 1 file JSON để chuyển sang máy mới hoặc phòng khi mất
+            dữ liệu trình duyệt.
+          </p>
+          <input
+            ref={restoreInputRef}
+            type="file"
+            accept="application/json,.json"
+            className="hidden"
+            onChange={(e) => void handleRestoreAll(e.target.files?.[0] ?? null)}
+          />
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={backupBusy}
+              onClick={() => void handleExportAll()}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[var(--accent-pine)] px-3.5 py-2 text-xs font-semibold text-[var(--on-accent)] hover:opacity-95 disabled:opacity-50"
+            >
+              <Download className="h-3.5 w-3.5" />
+              Sao lưu toàn bộ (.json)
+            </button>
+            <button
+              type="button"
+              disabled={backupBusy}
+              onClick={() => restoreInputRef.current?.click()}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[var(--line-soft)] bg-[var(--paper-bg)] px-3.5 py-2 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--paper-muted)] disabled:opacity-50"
+            >
+              <Upload className="h-3.5 w-3.5 text-[var(--accent-pine)]" />
+              Khôi phục từ file
+            </button>
+            {storageInfo && !storageInfo.persisted && (
+              <button
+                type="button"
+                onClick={() => void handleRequestPersist()}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[var(--line-soft)] bg-[var(--paper-bg)] px-3.5 py-2 text-xs font-semibold text-[var(--ink-secondary)] hover:bg-[var(--paper-muted)]"
+              >
+                <ShieldCheck className="h-3.5 w-3.5 text-[var(--accent-amber)]" />
+                Bảo vệ dữ liệu máy
+              </button>
+            )}
           </div>
         </section>
 

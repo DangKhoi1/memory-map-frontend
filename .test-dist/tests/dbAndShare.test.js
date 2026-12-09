@@ -1,0 +1,94 @@
+"use strict";
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
+Object.defineProperty(exports, "__esModule", { value: true });
+const strict_1 = __importDefault(require("node:assert/strict"));
+const node_test_1 = __importDefault(require("node:test"));
+const db_1 = require("../lib/db");
+const shareStorage_1 = require("../lib/shareStorage");
+function makePhoto(overrides = {}) {
+    return {
+        id: "p-1",
+        tripId: "trip-1",
+        fileName: "sample.jpg",
+        fileSizeKB: 100,
+        isHeic: false,
+        capturedAtMs: new Date(2026, 10, 22, 10, 30).getTime(),
+        capturedAtLabel: "22/11/26 10:30",
+        dayKey: "22/11/26",
+        groupName: "Chuyến đi chính",
+        latitude: 10.03,
+        longitude: 105.78,
+        camera: null,
+        thumbnailUrl: "data:image/jpeg;base64,thumb",
+        storyUrl: "data:image/jpeg;base64,story1",
+        locationSource: "exif",
+        isDuplicate: false,
+        ...overrides,
+    };
+}
+(0, node_test_1.default)("expandPhotosToStorySlides expands galleryUrls and skips duplicates", () => {
+    const photos = [
+        makePhoto({
+            id: "place-1",
+            storyUrl: "url-1",
+            galleryUrls: ["url-1", "url-2", "url-3"],
+        }),
+        makePhoto({
+            id: "dup-1",
+            isDuplicate: true,
+            storyUrl: "url-dup",
+        }),
+        makePhoto({
+            id: "single-1",
+            storyUrl: "url-single",
+            galleryUrls: undefined,
+        }),
+    ];
+    const slides = (0, db_1.expandPhotosToStorySlides)(photos);
+    strict_1.default.equal(slides.length, 4);
+    strict_1.default.deepEqual(slides.map((s) => s.id), ["place-1", "place-1::gallery-1", "place-1::gallery-2", "single-1"]);
+    strict_1.default.deepEqual(slides.map((s) => s.storyUrl), ["url-1", "url-2", "url-3", "url-single"]);
+});
+(0, node_test_1.default)("prepareShareablePhotos blurs coordinates near home when enabled", () => {
+    const photos = [
+        makePhoto({
+            id: "near",
+            placeName: "Nhà riêng",
+            latitude: 10.7765,
+            longitude: 106.7009,
+        }),
+        makePhoto({
+            id: "far",
+            placeName: "Đà Lạt",
+            latitude: 11.9404,
+            longitude: 108.4583,
+        }),
+    ];
+    const shared = (0, shareStorage_1.prepareShareablePhotos)(photos, {
+        ...db_1.DEFAULT_TRIP_SETTINGS,
+        homeLat: 10.7765,
+        homeLng: 106.7009,
+        privacyBlurEnabled: true,
+        blurRadiusKm: 1,
+    });
+    strict_1.default.equal(shared[0].latitude, null);
+    strict_1.default.equal(shared[0].longitude, null);
+    strict_1.default.equal(shared[0].placeName, "Khu vực riêng tư");
+    strict_1.default.equal(shared[1].latitude, 11.9404);
+    strict_1.default.equal(shared[1].placeName, "Đà Lạt");
+});
+(0, node_test_1.default)("date and group helpers format consistently and guard invalid timestamps", () => {
+    const ms = new Date(2026, 0, 5, 9, 5).getTime();
+    strict_1.default.equal((0, db_1.formatDateDDMMYY)(ms), "05/01/26");
+    strict_1.default.equal((0, db_1.toIsoDate)(ms), "2026-01-05");
+    strict_1.default.equal((0, db_1.formatDateDDMMYY)(Number.NaN), "");
+    strict_1.default.equal((0, db_1.toIsoDate)(Number.NaN), "");
+    const key = (0, db_1.getGroupKey)({
+        capturedAtMs: ms,
+        dayKey: "05/01/26",
+        groupName: "  Ăn sáng  ",
+    });
+    strict_1.default.equal(key, "05/01/26::Ăn sáng");
+});

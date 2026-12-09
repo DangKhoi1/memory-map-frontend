@@ -73,3 +73,6 @@ Before the final response, run one reporting pass. If candidates remain, run `np
 
 5. **Kiểm tra đầy đủ trước khi kết thúc**
    - Luôn chạy `npm run lint`, `npx tsc --noEmit`, và `npm test` sau khi sửa code để phát hiện sớm lỗi React compiler/hooks, type, và logic.
+
+6. **Route động (`[id]`, `[slug]`) với `cacheComponents: true` (Next.js 16)**
+   - Không đọc `use(params)` trực tiếp trong Client Component `page.tsx`; luôn tạo Server Component `page.tsx` bọc component `async` đọc `await params` bên trong `<Suspense fallback={...}>` giống mẫu `app/trips/[id]/page.tsx`.

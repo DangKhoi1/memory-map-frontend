@@ -15,6 +15,8 @@ const EXIF_PICK_TAGS = [
   "Orientation",
 ];
 
+const MAX_ORIGINAL_BYTES = 8 * 1024 * 1024;
+
 function isHeicFile(file: File): boolean {
   const name = file.name.toLowerCase();
   return (
@@ -23,6 +25,28 @@ function isHeicFile(file: File): boolean {
     file.type === "image/heic" ||
     file.type === "image/heif"
   );
+}
+
+function isStandardWebImage(file: File): boolean {
+  if (isHeicFile(file)) return false;
+  const name = file.name.toLowerCase();
+  return (
+    file.type === "image/jpeg" ||
+    file.type === "image/png" ||
+    file.type === "image/webp" ||
+    file.type === "image/gif" ||
+    /\.(jpe?g|png|webp|gif)$/i.test(name)
+  );
+}
+
+function readFileAsDataUrl(file: File): Promise<string | null> {
+  if (typeof FileReader === "undefined") return Promise.resolve(null);
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(typeof reader.result === "string" ? reader.result : null);
+    reader.onerror = () => resolve(null);
+    reader.readAsDataURL(file);
+  });
 }
 
 async function loadDrawableSource(
@@ -69,9 +93,14 @@ async function loadDrawableSource(
 async function createScaledDataUrls(
   file: File
 ): Promise<{ thumbnailUrl: string | null; storyUrl: string | null }> {
-  const loaded = await loadDrawableSource(file);
+  const keepOriginal = isStandardWebImage(file) && file.size <= MAX_ORIGINAL_BYTES;
+  const [originalUrl, loaded] = await Promise.all([
+    keepOriginal ? readFileAsDataUrl(file) : Promise.resolve(null),
+    loadDrawableSource(file),
+  ]);
+
   if (!loaded) {
-    return { thumbnailUrl: null, storyUrl: null };
+    return { thumbnailUrl: originalUrl, storyUrl: originalUrl };
   }
 
   try {
@@ -91,10 +120,12 @@ async function createScaledDataUrls(
     };
 
     const thumbnailUrl = renderSize(360, 0.84);
-    const storyUrl = renderSize(1920, 0.92);
+    const storyUrl =
+      originalUrl ??
+      renderSize(isHeicFile(file) ? Math.max(loaded.width, loaded.height) : 3840, 0.95);
     return { thumbnailUrl, storyUrl };
   } catch {
-    return { thumbnailUrl: null, storyUrl: null };
+    return { thumbnailUrl: originalUrl, storyUrl: originalUrl };
   } finally {
     loaded.cleanup();
   }

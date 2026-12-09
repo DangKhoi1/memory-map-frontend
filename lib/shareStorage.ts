@@ -6,12 +6,13 @@ export interface ShareablePhotoPayload {
   caption?: string;
   placeName?: string;
   dayKey: string;
+  groupName?: string;
   provinceNew?: string | null;
   provinceOld?: string | null;
   /** Tọa độ đã được lọc/ẩn nếu nằm trong vùng riêng tư quanh nhà */
   latitude: number | null;
   longitude: number | null;
-  /** Data URL hoặc object key đã xóa sạch EXIF, cạnh dài tối đa 1600px */
+  /** Data URL hoặc object key đã xóa sạch EXIF, cạnh dài tối đa 1920px */
   imageDataUrl: string | null;
 }
 
@@ -22,15 +23,17 @@ export interface SharedTripManifest {
   photos: ShareablePhotoPayload[];
 }
 
-/**
- * Interface trừu tượng cho kho lưu trữ link chia sẻ (Supabase Storage / Cloudflare R2).
- */
 export interface ShareStorageProvider {
   readonly name: string;
   isConfigured(): boolean;
-  publishTrip(manifest: SharedTripManifest): Promise<{ shareUrl: string; slug: string }>;
+  publishTrip(
+    manifest: SharedTripManifest
+  ): Promise<{ shareUrl: string; slug: string; mode: "cloud" | "local" }>;
+  loadTrip(slug: string): Promise<SharedTripManifest | null>;
   deleteTrip(slug: string): Promise<void>;
 }
+
+const LOCAL_SHARE_PREFIX = "memory-map-shared::";
 
 /**
  * Lọc dữ liệu ảnh trước khi xem trước hoặc tải lên link chia sẻ:
@@ -52,6 +55,7 @@ export function prepareShareablePhotos(
       caption: p.caption,
       placeName: hiddenNearHome ? "Khu vực riêng tư" : p.placeName,
       dayKey: p.dayKey,
+      groupName: p.groupName,
       provinceNew: p.provinceNew ?? null,
       provinceOld: p.provinceOld ?? null,
       latitude: hiddenNearHome ? null : p.latitude,
@@ -61,19 +65,101 @@ export function prepareShareablePhotos(
   });
 }
 
+function getSupabaseConfig(): { url: string; anonKey: string } | null {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
+  if (!url || !anonKey) return null;
+  return { url: url.replace(/\/+$/, ""), anonKey };
+}
+
 export const supabaseShareProviderPlaceholder: ShareStorageProvider = {
-  name: "Supabase Storage (chưa cấu hình)",
+  name: "Supabase Storage / Local Preview",
   isConfigured() {
-    return Boolean(
-      process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
-    );
+    return Boolean(getSupabaseConfig());
   },
-  async publishTrip() {
-    throw new Error(
-      "Chưa có NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_ANON_KEY. Xem BACKLOG.md để cấu hình."
-    );
+  async publishTrip(manifest) {
+    const cfg = getSupabaseConfig();
+    if (cfg) {
+      const res = await fetch(`${cfg.url}/rest/v1/shared_trips`, {
+        method: "POST",
+        headers: {
+          apikey: cfg.anonKey,
+          Authorization: `Bearer ${cfg.anonKey}`,
+          "Content-Type": "application/json",
+          Prefer: "resolution=merge-duplicates",
+        },
+        body: JSON.stringify({
+          slug: manifest.slug,
+          title: manifest.title,
+          created_at_ms: manifest.createdAtMs,
+          manifest,
+        }),
+      });
+      if (!res.ok) {
+        throw new Error(`Không đẩy được link chia sẻ lên Supabase (${res.status}).`);
+      }
+      return {
+        shareUrl: `/share/${manifest.slug}`,
+        slug: manifest.slug,
+        mode: "cloud",
+      };
+    }
+
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem(
+        `${LOCAL_SHARE_PREFIX}${manifest.slug}`,
+        JSON.stringify(manifest)
+      );
+    }
+    return {
+      shareUrl: `/share/${manifest.slug}`,
+      slug: manifest.slug,
+      mode: "local",
+    };
   },
-  async deleteTrip() {
-    throw new Error("Chưa cấu hình Supabase.");
+  async loadTrip(slug) {
+    const cfg = getSupabaseConfig();
+    if (cfg) {
+      const res = await fetch(
+        `${cfg.url}/rest/v1/shared_trips?slug=eq.${encodeURIComponent(slug)}&select=manifest`,
+        {
+          headers: {
+            apikey: cfg.anonKey,
+            Authorization: `Bearer ${cfg.anonKey}`,
+          },
+        }
+      );
+      if (res.ok) {
+        const rows = (await res.json()) as Array<{ manifest?: SharedTripManifest }>;
+        if (rows[0]?.manifest) return rows[0].manifest;
+      }
+    }
+
+    if (typeof window !== "undefined") {
+      const raw = window.localStorage.getItem(`${LOCAL_SHARE_PREFIX}${slug}`);
+      if (raw) {
+        try {
+          return JSON.parse(raw) as SharedTripManifest;
+        } catch {
+          return null;
+        }
+      }
+    }
+    return null;
+  },
+  async deleteTrip(slug) {
+    const cfg = getSupabaseConfig();
+    if (cfg) {
+      await fetch(`${cfg.url}/rest/v1/shared_trips?slug=eq.${encodeURIComponent(slug)}`, {
+        method: "DELETE",
+        headers: {
+          apikey: cfg.anonKey,
+          Authorization: `Bearer ${cfg.anonKey}`,
+        },
+      });
+    }
+    if (typeof window !== "undefined") {
+      window.localStorage.removeItem(`${LOCAL_SHARE_PREFIX}${slug}`);
+    }
   },
 };

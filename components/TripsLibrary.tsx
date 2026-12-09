@@ -8,6 +8,8 @@ import {
   AlertCircle,
   Calendar,
   Film,
+  History,
+  Map as MapIcon,
   MapPin,
   MoreVertical,
   Plus,
@@ -26,6 +28,7 @@ import {
   type TripRecord,
 } from "@/lib/db";
 import { createSampleDalatTrip } from "@/lib/sampleTrip";
+import { calculateTotalDistanceKm } from "@/lib/tripAutomation";
 import { ThemeToggle } from "./ThemeToggle";
 import { TripWizardModal } from "./TripWizardModal";
 
@@ -60,10 +63,33 @@ function getIosTipSnapshot(): boolean {
   return isIos && !isStandalone && !dismissed;
 }
 
-function buildTripCards(
+interface LibraryOverview {
+  cards: TripCardData[];
+  totalPhotos: number;
+  totalProvinces: number;
+  totalDistanceKm: number;
+  onThisDay: {
+    tripId: string;
+    tripTitle: string;
+    photo: MemoryPhoto;
+    yearsAgo: number;
+  } | null;
+}
+
+function buildLibraryOverview(
   libraryData: Array<{ trip: TripRecord; photos: MemoryPhoto[] }>
-): TripCardData[] {
-  return libraryData.map(({ trip, photos }) => {
+): LibraryOverview {
+  const allProvinces = new Set<string>();
+  let totalPhotos = 0;
+  let totalDistanceKm = 0;
+  let onThisDay: LibraryOverview["onThisDay"] = null;
+
+  const now = new Date();
+  const todayMonth = now.getMonth();
+  const todayDate = now.getDate();
+  const todayYear = now.getFullYear();
+
+  const cards = libraryData.map(({ trip, photos }) => {
     const active = photos.filter((p) => !p.isDuplicate);
     const located = active.filter((p) => p.latitude !== null && p.longitude !== null);
     const provinces = new Set(
@@ -71,6 +97,30 @@ function buildTripCards(
         .map((p) => p.provinceNew)
         .filter((name): name is string => Boolean(name && name !== "Ngoài Việt Nam"))
     );
+
+    totalPhotos += active.length;
+    totalDistanceKm += calculateTotalDistanceKm(active);
+    provinces.forEach((p) => allProvinces.add(p));
+
+    if (!onThisDay) {
+      for (const p of active) {
+        if (!p.storyUrl && !p.thumbnailUrl) continue;
+        const d = new Date(p.capturedAtMs);
+        if (
+          d.getMonth() === todayMonth &&
+          d.getDate() === todayDate &&
+          d.getFullYear() < todayYear
+        ) {
+          onThisDay = {
+            tripId: trip.id,
+            tripTitle: trip.title,
+            photo: p,
+            yearsAgo: todayYear - d.getFullYear(),
+          };
+          break;
+        }
+      }
+    }
 
     let dateRange = formatDateDDMMYY(trip.createdAtMs);
     if (active.length > 0) {
@@ -93,11 +143,26 @@ function buildTripCards(
       coverUrl: cover,
     };
   });
+
+  return {
+    cards,
+    totalPhotos,
+    totalProvinces: allProvinces.size,
+    totalDistanceKm: Math.round(totalDistanceKm * 10) / 10,
+    onThisDay,
+  };
 }
 
 export function TripsLibrary() {
   const router = useRouter();
-  const [cards, setCards] = useState<TripCardData[]>([]);
+  const [overview, setOverview] = useState<LibraryOverview>({
+    cards: [],
+    totalPhotos: 0,
+    totalProvinces: 0,
+    totalDistanceKm: 0,
+    onThisDay: null,
+  });
+  const cards = overview.cards;
   const [isLoaded, setIsLoaded] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
@@ -117,7 +182,7 @@ export function TripsLibrary() {
     setLoadError(null);
     try {
       const libraryData = await getTripLibraryData();
-      setCards(buildTripCards(libraryData));
+      setOverview(buildLibraryOverview(libraryData));
     } catch {
       setLoadError("Không thể tải danh sách hành trình từ trình duyệt.");
     } finally {
@@ -131,7 +196,7 @@ export function TripsLibrary() {
       try {
         const libraryData = await getTripLibraryData();
         if (cancelled) return;
-        setCards(buildTripCards(libraryData));
+        setOverview(buildLibraryOverview(libraryData));
         setLoadError(null);
       } catch {
         if (cancelled) return;
@@ -227,6 +292,14 @@ export function TripsLibrary() {
           <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
             <ThemeToggle />
             <Link
+              href="/provinces"
+              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-[var(--line-soft)] bg-[var(--paper-bg)] px-2.5 text-xs font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--paper-muted)]"
+              title="Bản đồ các tỉnh Việt Nam đã đi qua"
+            >
+              <MapIcon className="h-3.5 w-3.5 text-[var(--accent-pine)]" />
+              <span className="hidden sm:inline">Bản đồ VN</span>
+            </Link>
+            <Link
               href="/story"
               className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-[var(--line-soft)] bg-[var(--paper-bg)] px-2.5 text-xs font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--paper-muted)]"
               title="Mục kể chuyện hành trình"
@@ -300,6 +373,68 @@ export function TripsLibrary() {
                   Đã hiểu
                 </button>
               </div>
+            )}
+
+            {cards.length > 0 && (
+              <section className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                <div className="rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] px-3.5 py-3">
+                  <p className="text-[11px] font-medium text-[var(--ink-muted)]">Hành trình</p>
+                  <p className="mt-0.5 text-lg font-bold text-[var(--ink-primary)] tabular-nums">
+                    {cards.length}
+                  </p>
+                </div>
+                <div className="rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] px-3.5 py-3">
+                  <p className="text-[11px] font-medium text-[var(--ink-muted)]">Điểm &amp; Ảnh</p>
+                  <p className="mt-0.5 text-lg font-bold text-[var(--ink-primary)] tabular-nums">
+                    {overview.totalPhotos}
+                  </p>
+                </div>
+                <Link
+                  href="/provinces"
+                  className="rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] px-3.5 py-3 transition-colors hover:border-[var(--accent-pine)]"
+                >
+                  <p className="text-[11px] font-medium text-[var(--ink-muted)]">Tỉnh đã qua</p>
+                  <p className="mt-0.5 text-lg font-bold text-[var(--accent-pine)] tabular-nums">
+                    {overview.totalProvinces}/34
+                  </p>
+                </Link>
+                <div className="rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] px-3.5 py-3">
+                  <p className="text-[11px] font-medium text-[var(--ink-muted)]">Tổng quãng đường</p>
+                  <p className="mt-0.5 text-lg font-bold text-[var(--accent-amber)] tabular-nums">
+                    {overview.totalDistanceKm} km
+                  </p>
+                </div>
+              </section>
+            )}
+
+            {overview.onThisDay && (
+              <Link
+                href={`/trips/${overview.onThisDay.tripId}`}
+                className="flex items-center gap-3 rounded-2xl border border-[var(--accent-amber)]/35 bg-[var(--accent-amber-bg)]/55 p-3 transition-colors hover:border-[var(--accent-amber)]"
+              >
+                <img
+                  src={
+                    overview.onThisDay.photo.thumbnailUrl ??
+                    overview.onThisDay.photo.storyUrl!
+                  }
+                  alt={overview.onThisDay.photo.placeName || overview.onThisDay.photo.fileName}
+                  className="h-14 w-14 shrink-0 rounded-xl object-cover"
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="inline-flex items-center gap-1 text-[11px] font-bold text-[var(--accent-amber)]">
+                    <History className="h-3.5 w-3.5" />
+                    Ngày này {overview.onThisDay.yearsAgo} năm trước
+                  </p>
+                  <p className="mt-0.5 truncate text-xs font-bold text-[var(--ink-primary)]">
+                    {overview.onThisDay.photo.placeName ||
+                      overview.onThisDay.photo.caption ||
+                      overview.onThisDay.tripTitle}
+                  </p>
+                  <p className="truncate text-[11px] text-[var(--ink-secondary)]">
+                    Trong chuyến: {overview.onThisDay.tripTitle}
+                  </p>
+                </div>
+              </Link>
             )}
 
             {cards.length === 0 && (

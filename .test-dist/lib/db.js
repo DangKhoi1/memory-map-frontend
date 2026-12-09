@@ -33,6 +33,8 @@ exports.sortTripPhotosByTime = sortTripPhotosByTime;
 exports.tripRecordToSettings = tripRecordToSettings;
 exports.exportTripBackupPayload = exportTripBackupPayload;
 exports.importTripBackupPayload = importTripBackupPayload;
+exports.exportFullLibraryBackup = exportFullLibraryBackup;
+exports.importFullLibraryBackup = importFullLibraryBackup;
 const dexie_1 = __importDefault(require("dexie"));
 exports.PLACE_CATEGORIES = [
     { id: "travel", label: "Du lịch" },
@@ -379,4 +381,37 @@ async function importTripBackupPayload(tripId, payload) {
         }
     });
     return payload.photos.length;
+}
+async function exportFullLibraryBackup() {
+    const [trips, photos] = await Promise.all([
+        exports.db.trips.orderBy("updatedAtMs").reverse().toArray(),
+        exports.db.photos.toArray(),
+    ]);
+    return {
+        version: 3,
+        kind: "memory-map-full-library",
+        exportedAt: new Date().toISOString(),
+        trips,
+        photos,
+    };
+}
+async function importFullLibraryBackup(payload) {
+    if (!payload ||
+        payload.kind !== "memory-map-full-library" ||
+        !Array.isArray(payload.trips) ||
+        !Array.isArray(payload.photos)) {
+        throw new Error("File sao lưu toàn bộ thư viện không đúng định dạng.");
+    }
+    await exports.db.transaction("rw", exports.db.trips, exports.db.photos, async () => {
+        if (payload.trips.length > 0) {
+            await exports.db.trips.bulkPut(payload.trips);
+        }
+        if (payload.photos.length > 0) {
+            await exports.db.photos.bulkPut(payload.photos);
+        }
+    });
+    return {
+        tripCount: payload.trips.length,
+        photoCount: payload.photos.length,
+    };
 }

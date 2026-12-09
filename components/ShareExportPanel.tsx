@@ -1,22 +1,28 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import {
   Download,
+  ExternalLink,
   Eye,
   Film,
   Image as ImageIcon,
+  Share2,
   ShieldCheck,
   Upload,
   X,
 } from "lucide-react";
 import {
   exportTripBackupPayload,
+  formatDateDDMMYY,
+  getGroupKey,
   importTripBackupPayload,
   type BackupPayload,
   type MemoryPhoto,
   type TripSettings,
 } from "@/lib/db";
+import { TailwindDropdown } from "./TailwindDropdown";
 import {
   computeSummaryStats,
   exportStoryVideo9x16,
@@ -52,9 +58,36 @@ export function ShareExportPanel({
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [videoGroupKey, setVideoGroupKey] = useState<string>("all");
+  const [videoSlideSec, setVideoSlideSec] = useState<number>(2.4);
+  const [includeMusic, setIncludeMusic] = useState<boolean>(true);
+  const [publishingShare, setPublishingShare] = useState(false);
+  const [sharedUrl, setSharedUrl] = useState<string | null>(null);
 
   const restoreInputRef = useRef<HTMLInputElement>(null);
   const stats = computeSummaryStats(photos);
+
+  const groupOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const p of photos) {
+      if (p.isDuplicate) continue;
+      const key = getGroupKey(p);
+      if (!map.has(key)) {
+        const day = formatDateDDMMYY(p.capturedAtMs) || p.dayKey;
+        const group = (p.groupName ?? "Chuyến đi chính").trim() || "Chuyến đi chính";
+        map.set(key, `Ngày ${day} · ${group}`);
+      }
+    }
+    return [
+      { value: "all", label: "Toàn bộ hành trình" },
+      ...Array.from(map.entries()).map(([value, label]) => ({ value, label })),
+    ];
+  }, [photos]);
+
+  const scopedVideoPhotos = useMemo(() => {
+    if (videoGroupKey === "all") return photos;
+    return photos.filter((p) => getGroupKey(p) === videoGroupKey);
+  }, [photos, videoGroupKey]);
 
   async function handleDownloadPng() {
     setErrorMessage(null);
@@ -83,9 +116,15 @@ export function ShareExportPanel({
     setIsExportingVideo(true);
     setVideoProgress(0);
     try {
+      const scopeLabel =
+        videoGroupKey === "all"
+          ? settings.tripTitle
+          : `${settings.tripTitle} · ${groupOptions.find((g) => g.value === videoGroupKey)?.label ?? ""}`;
       const { blob, extension } = await exportStoryVideo9x16({
-        tripTitle: settings.tripTitle,
-        photos,
+        tripTitle: scopeLabel,
+        photos: scopedVideoPhotos,
+        slideDurationSec: videoSlideSec,
+        includeAmbientAudio: includeMusic,
         onProgress: setVideoProgress,
       });
       const url = URL.createObjectURL(blob);
@@ -99,6 +138,39 @@ export function ShareExportPanel({
       setErrorMessage(err instanceof Error ? err.message : "Không xuất được video.");
     } finally {
       setIsExportingVideo(false);
+    }
+  }
+
+  async function handlePublishShareLink() {
+    if (publishingShare) return;
+    setErrorMessage(null);
+    setStatusMessage(null);
+    setPublishingShare(true);
+    try {
+      const slug = `${tripId}-${Date.now().toString(36)}`;
+      const result = await supabaseShareProviderPlaceholder.publishTrip({
+        slug,
+        title: settings.tripTitle,
+        createdAtMs: Date.now(),
+        photos: prepareShareablePhotos(photos, settings),
+      });
+      const fullUrl =
+        typeof window !== "undefined"
+          ? `${window.location.origin}${result.shareUrl}`
+          : result.shareUrl;
+      setSharedUrl(result.shareUrl);
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(fullUrl).catch(() => {});
+      }
+      setStatusMessage(
+        result.mode === "cloud"
+          ? "Đã tạo & sao chép link chia sẻ công khai (Supabase)."
+          : "Đã tạo link xem thử trên thiết bị này (cấu hình Supabase trong .env.local để chia sẻ qua mạng)."
+      );
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : "Không tạo được link chia sẻ.");
+    } finally {
+      setPublishingShare(false);
     }
   }
 
@@ -233,6 +305,44 @@ export function ShareExportPanel({
             />
           </label>
 
+          {/* Tùy chọn xuất video 9:16 */}
+          <div className="space-y-2.5 rounded-xl border border-[var(--line-soft)] bg-[var(--paper-bg)] p-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-bold text-[var(--ink-primary)]">
+                Tùy chọn xuất video 9:16
+              </span>
+              <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-[var(--ink-secondary)]">
+                <input
+                  type="checkbox"
+                  checked={includeMusic}
+                  onChange={(e) => setIncludeMusic(e.target.checked)}
+                  className="h-3.5 w-3.5 accent-[var(--accent-pine)]"
+                />
+                Kèm nhạc nền nhẹ
+              </label>
+            </div>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <TailwindDropdown
+                compact
+                ariaLabel="Phạm vi xuất video"
+                value={videoGroupKey}
+                options={groupOptions}
+                onChange={setVideoGroupKey}
+              />
+              <TailwindDropdown
+                compact
+                ariaLabel="Thời lượng mỗi ảnh"
+                value={String(videoSlideSec)}
+                options={[
+                  { value: "1.8", label: "Nhanh · 1.8 giây / ảnh" },
+                  { value: "2.4", label: "Vừa · 2.4 giây / ảnh" },
+                  { value: "3.5", label: "Chậm · 3.5 giây / ảnh" },
+                ]}
+                onChange={(v) => setVideoSlideSec(Number(v))}
+              />
+            </div>
+          </div>
+
           {/* Nút xuất PNG & Video 9:16 */}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <button
@@ -247,7 +357,7 @@ export function ShareExportPanel({
 
             <button
               type="button"
-              disabled={isExportingVideo || photos.length === 0}
+              disabled={isExportingVideo || scopedVideoPhotos.length === 0}
               onClick={handleExportVideo}
               className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-[var(--accent-pine)] px-4 py-3 text-sm font-semibold text-white transition hover:opacity-95 disabled:opacity-50"
             >
@@ -256,15 +366,40 @@ export function ShareExportPanel({
             </button>
           </div>
 
-          <button
-            type="button"
-            disabled={photos.length === 0}
-            onClick={() => setPreviewOpen(true)}
-            className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-[var(--line-soft)] bg-[var(--paper-bg)] px-4 py-2.5 text-xs font-semibold text-[var(--ink-primary)] transition hover:bg-[var(--paper-muted)] disabled:opacity-50"
-          >
-            <Eye className="h-4 w-4 text-[var(--accent-pine)]" />
-            Xem trước bản chia sẻ (đã lọc EXIF &amp; quanh nhà)
-          </button>
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <button
+              type="button"
+              disabled={photos.length === 0}
+              onClick={() => setPreviewOpen(true)}
+              className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-[var(--line-soft)] bg-[var(--paper-bg)] px-4 py-2.5 text-xs font-semibold text-[var(--ink-primary)] transition hover:bg-[var(--paper-muted)] disabled:opacity-50"
+            >
+              <Eye className="h-4 w-4 text-[var(--accent-pine)]" />
+              Xem trước bản chia sẻ
+            </button>
+
+            <button
+              type="button"
+              disabled={photos.length === 0 || publishingShare}
+              onClick={() => void handlePublishShareLink()}
+              className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-[var(--line-soft)] bg-[var(--paper-bg)] px-4 py-2.5 text-xs font-semibold text-[var(--ink-primary)] transition hover:bg-[var(--paper-muted)] disabled:opacity-50"
+            >
+              <Share2 className="h-4 w-4 text-[var(--accent-amber)]" />
+              {publishingShare ? "Đang tạo link…" : "Tạo link chia sẻ"}
+            </button>
+          </div>
+
+          {sharedUrl && (
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--accent-pine)]/35 bg-[var(--accent-pine-bg)] px-3 py-2 text-xs">
+              <span className="truncate font-medium text-[var(--accent-pine)]">{sharedUrl}</span>
+              <Link
+                href={sharedUrl}
+                className="inline-flex shrink-0 items-center gap-1 font-bold text-[var(--accent-pine)] underline underline-offset-2"
+              >
+                Mở xem
+                <ExternalLink className="h-3 w-3" />
+              </Link>
+            </div>
+          )}
 
           {isExportingVideo && (
             <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--paper-muted)]">

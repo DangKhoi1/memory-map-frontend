@@ -524,3 +524,52 @@ export async function importTripBackupPayload(
   });
   return payload.photos.length;
 }
+
+export interface FullLibraryBackupPayload {
+  version: number;
+  kind: "memory-map-full-library";
+  exportedAt: string;
+  trips: TripRecord[];
+  photos: MemoryPhoto[];
+}
+
+export async function exportFullLibraryBackup(): Promise<FullLibraryBackupPayload> {
+  const [trips, photos] = await Promise.all([
+    db.trips.orderBy("updatedAtMs").reverse().toArray(),
+    db.photos.toArray(),
+  ]);
+  return {
+    version: 3,
+    kind: "memory-map-full-library",
+    exportedAt: new Date().toISOString(),
+    trips,
+    photos,
+  };
+}
+
+export async function importFullLibraryBackup(
+  payload: FullLibraryBackupPayload
+): Promise<{ tripCount: number; photoCount: number }> {
+  if (
+    !payload ||
+    payload.kind !== "memory-map-full-library" ||
+    !Array.isArray(payload.trips) ||
+    !Array.isArray(payload.photos)
+  ) {
+    throw new Error("File sao lưu toàn bộ thư viện không đúng định dạng.");
+  }
+
+  await db.transaction("rw", db.trips, db.photos, async () => {
+    if (payload.trips.length > 0) {
+      await db.trips.bulkPut(payload.trips);
+    }
+    if (payload.photos.length > 0) {
+      await db.photos.bulkPut(payload.photos);
+    }
+  });
+
+  return {
+    tripCount: payload.trips.length,
+    photoCount: payload.photos.length,
+  };
+}

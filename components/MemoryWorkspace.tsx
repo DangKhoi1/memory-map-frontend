@@ -24,10 +24,12 @@ import {
   Pencil,
   Play,
   Plus,
+  Search,
   Settings,
   Share2,
   Sparkles,
   Trash2,
+  X,
 } from "lucide-react";
 import {
   assignLocationToDay,
@@ -42,6 +44,7 @@ import {
   formatDateTimeDDMMYY,
   getPhotosByTripId,
   getTripById,
+  PLACE_CATEGORIES,
   renameGroupInDay,
   savePhotosBatch,
   sortTripPhotosByTime,
@@ -89,6 +92,8 @@ export function MemoryWorkspace({ tripId }: { tripId: string }) {
   const [onlyMissing, setOnlyMissing] = useState(false);
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
+  const [searchText, setSearchText] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState<"all" | PlaceCategory>("all");
   const [pendingNewPlace, setPendingNewPlace] = useState<{
     lat: number;
     lng: number;
@@ -221,9 +226,27 @@ export function MemoryWorkspace({ tripId }: { tripId: string }) {
   );
 
   const visiblePhotos = useMemo(() => {
-    if (onlyMissing) return missingPhotos;
-    return dateFilteredPhotos.filter((p) => !p.isDuplicate);
-  }, [onlyMissing, missingPhotos, dateFilteredPhotos]);
+    const base = onlyMissing ? missingPhotos : dateFilteredPhotos.filter((p) => !p.isDuplicate);
+    const q = searchText.trim().toLowerCase();
+    return base.filter((p) => {
+      if (categoryFilter !== "all" && (p.category ?? "travel") !== categoryFilter) {
+        return false;
+      }
+      if (!q) return true;
+      const haystack = [
+        p.placeName,
+        p.caption,
+        p.fileName,
+        p.groupName,
+        p.provinceNew,
+        p.provinceOld,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+      return haystack.includes(q);
+    });
+  }, [onlyMissing, missingPhotos, dateFilteredPhotos, searchText, categoryFilter]);
 
   const hierarchy = useMemo(() => {
     const dayMap = new Map<
@@ -696,6 +719,50 @@ export function MemoryWorkspace({ tripId }: { tripId: string }) {
     showToast(`Đã thêm ${newUrls.length} ảnh vào điểm này.`);
   }
 
+  async function handleDeleteGalleryPhoto(photoId: string, galleryIndex: number) {
+    const target = photos.find((p) => p.id === photoId);
+    if (!target) return;
+    const gallery =
+      target.galleryUrls && target.galleryUrls.length > 0
+        ? target.galleryUrls
+        : target.storyUrl || target.thumbnailUrl
+          ? [target.storyUrl ?? target.thumbnailUrl!]
+          : [];
+    if (gallery.length <= 1 || galleryIndex < 0 || galleryIndex >= gallery.length) return;
+
+    const nextGallery = gallery.filter((_, idx) => idx !== galleryIndex);
+    const nextCover = nextGallery[0] ?? null;
+    await updatePhotoFields(photoId, {
+      galleryUrls: nextGallery,
+      storyUrl: nextCover,
+      thumbnailUrl: galleryIndex === 0 ? nextCover : target.thumbnailUrl ?? nextCover,
+    });
+    await refreshFromDb(photoId);
+    showToast("Đã xóa ảnh khỏi điểm này.");
+  }
+
+  async function handleSetCoverPhoto(photoId: string, galleryIndex: number) {
+    const target = photos.find((p) => p.id === photoId);
+    if (!target) return;
+    const gallery =
+      target.galleryUrls && target.galleryUrls.length > 0
+        ? target.galleryUrls
+        : target.storyUrl || target.thumbnailUrl
+          ? [target.storyUrl ?? target.thumbnailUrl!]
+          : [];
+    if (galleryIndex <= 0 || galleryIndex >= gallery.length) return;
+
+    const chosen = gallery[galleryIndex];
+    const reordered = [chosen, ...gallery.filter((_, idx) => idx !== galleryIndex)];
+    await updatePhotoFields(photoId, {
+      galleryUrls: reordered,
+      storyUrl: chosen,
+      thumbnailUrl: chosen,
+    });
+    await refreshFromDb(photoId);
+    showToast("Đã đặt làm ảnh đại diện cho điểm này.");
+  }
+
   function handleUpdateTripTitle(tripTitle: string) {
     setSettings((prev) => ({ ...prev, tripTitle }));
     if (titleSaveTimerRef.current !== null) {
@@ -948,6 +1015,61 @@ export function MemoryWorkspace({ tripId }: { tripId: string }) {
                   sheetState === "collapsed" ? "hidden md:flex" : "flex"
                 } flex-col gap-2`}
               >
+                <div className="flex items-center gap-1.5">
+                  <div className="flex h-8 min-w-0 flex-1 items-center gap-1.5 rounded-lg border border-[var(--line-soft)] bg-[var(--paper-bg)] px-2 focus-within:border-[var(--accent-pine)]">
+                    <Search className="h-3.5 w-3.5 shrink-0 text-[var(--ink-muted)]" />
+                    <input
+                      id="sidebar-search-input"
+                      type="text"
+                      value={searchText}
+                      onChange={(e) => setSearchText(e.target.value)}
+                      placeholder="Tìm địa điểm, chú thích, tỉnh…"
+                      aria-label="Tìm nhanh trong danh sách"
+                      className="min-w-0 flex-1 bg-transparent text-xs text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:outline-none"
+                    />
+                    {searchText && (
+                      <button
+                        type="button"
+                        onClick={() => setSearchText("")}
+                        aria-label="Xóa từ khóa"
+                        className="flex h-4 w-4 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--ink-muted)] hover:bg-[var(--paper-muted)]"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setCategoryFilter("all")}
+                    className={`shrink-0 cursor-pointer rounded-full px-2.5 py-1 text-[10px] font-semibold transition-colors ${
+                      categoryFilter === "all"
+                        ? "bg-[var(--accent-pine)] text-[var(--on-accent)]"
+                        : "border border-[var(--line-soft)] bg-[var(--paper-bg)] text-[var(--ink-secondary)] hover:bg-[var(--paper-muted)]"
+                    }`}
+                  >
+                    Tất cả
+                  </button>
+                  {PLACE_CATEGORIES.map((cat) => (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() =>
+                        setCategoryFilter((prev) => (prev === cat.id ? "all" : cat.id))
+                      }
+                      className={`shrink-0 cursor-pointer rounded-full px-2.5 py-1 text-[10px] font-semibold transition-colors ${
+                        categoryFilter === cat.id
+                          ? "bg-[var(--accent-pine)] text-[var(--on-accent)]"
+                          : "border border-[var(--line-soft)] bg-[var(--paper-bg)] text-[var(--ink-secondary)] hover:bg-[var(--paper-muted)]"
+                      }`}
+                    >
+                      {cat.label}
+                    </button>
+                  ))}
+                </div>
+
                 <div className="flex items-center gap-1.5 text-[11px]">
                   <TailwindDatePicker
                     id="filter-date-from"
@@ -1561,6 +1683,12 @@ export function MemoryWorkspace({ tripId }: { tripId: string }) {
             }}
             onAddPhotosToPlace={(photoId, files) => {
               void handleAddPhotosToPlace(photoId, files);
+            }}
+            onDeleteGalleryPhoto={(photoId, idx) => {
+              void handleDeleteGalleryPhoto(photoId, idx);
+            }}
+            onSetCoverPhoto={(photoId, idx) => {
+              void handleSetCoverPhoto(photoId, idx);
             }}
           />
 
