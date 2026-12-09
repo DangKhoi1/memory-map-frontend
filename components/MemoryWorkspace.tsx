@@ -181,6 +181,12 @@ export function MemoryWorkspace({ tripId }: { tripId: string }) {
       if (cancelled) return;
       setPhotos(tripPhotos);
       setSettings(tripRecordToSettings(trip));
+      if (typeof window !== "undefined") {
+        const focusId = new URLSearchParams(window.location.search).get("focus");
+        if (focusId && tripPhotos.some((p) => p.id === focusId)) {
+          setActivePhotoId(focusId);
+        }
+      }
       setIsLoaded(true);
     }
     void init();
@@ -521,6 +527,11 @@ export function MemoryWorkspace({ tripId }: { tripId: string }) {
   async function handleUpdateGroupName(photoId: string, groupName: string) {
     setPhotos((prev) => prev.map((p) => (p.id === photoId ? { ...p, groupName } : p)));
     await updatePhotoFields(photoId, { groupName });
+  }
+
+  async function handleUpdateWeather(photoId: string, weatherLabel: string) {
+    setPhotos((prev) => prev.map((p) => (p.id === photoId ? { ...p, weatherLabel } : p)));
+    await updatePhotoFields(photoId, { weatherLabel });
   }
 
   async function handleMovePhotoToGroup(
@@ -1689,6 +1700,9 @@ export function MemoryWorkspace({ tripId }: { tripId: string }) {
             }}
             onSetCoverPhoto={(photoId, idx) => {
               void handleSetCoverPhoto(photoId, idx);
+            }}
+            onUpdateWeather={(photoId, weatherLabel) => {
+              void handleUpdateWeather(photoId, weatherLabel);
             }}
           />
 

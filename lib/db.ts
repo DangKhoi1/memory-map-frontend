@@ -115,6 +115,7 @@ export interface MemoryPhoto {
   chapter?: string;
   provinceNew?: string | null;
   provinceOld?: string | null;
+  weatherLabel?: string | null;
   isDuplicate?: boolean;
 }
 

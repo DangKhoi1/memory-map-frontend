@@ -9,6 +9,8 @@ import {
   type MemoryPhoto,
 } from "../lib/db";
 import { prepareShareablePhotos } from "../lib/shareStorage";
+import { getCaptionSuggestions } from "../lib/storyPrompts";
+import { describeWmoWeatherCode } from "../lib/weather";
 
 function makePhoto(overrides: Partial<MemoryPhoto> = {}): MemoryPhoto {
   return {
@@ -107,4 +109,21 @@ test("date and group helpers format consistently and guard invalid timestamps", 
     groupName: "  Ăn sáng  ",
   });
   assert.equal(key, "05/01/26::Ăn sáng");
+});
+
+test("getCaptionSuggestions and describeWmoWeatherCode generate contextual Vietnamese labels", () => {
+  assert.equal(describeWmoWeatherCode(0), "Trời quang");
+  assert.equal(describeWmoWeatherCode(61), "Có mưa");
+  assert.equal(describeWmoWeatherCode(null), "Thời tiết ôn hòa");
+
+  const prompts = getCaptionSuggestions({
+    placeName: "Hồ Xuân Hương",
+    category: "travel",
+    capturedAtMs: new Date(2026, 4, 1, 16, 0).getTime(),
+    provinceNew: "Lâm Đồng",
+    weatherLabel: "22°C · Trời quang",
+  });
+  assert.equal(prompts.length, 3);
+  assert.ok(prompts[0].includes("Hồ Xuân Hương"));
+  assert.ok(prompts[0].includes("buổi chiều"));
 });

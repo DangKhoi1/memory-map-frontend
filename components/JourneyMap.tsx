@@ -8,6 +8,8 @@ import {
   Camera,
   ChevronLeft,
   ChevronRight,
+  CloudSun,
+  Columns2,
   Download,
   ImagePlus,
   Layers,
@@ -15,6 +17,7 @@ import {
   MapPin,
   RotateCcw,
   Search,
+  Sparkles,
   Star,
   Trash2,
   X,
@@ -35,6 +38,9 @@ import {
   searchPlaceSuggestions,
   type PlaceSearchSuggestion,
 } from "@/lib/vietmapSearch";
+import { getCaptionSuggestions } from "@/lib/storyPrompts";
+import { haversineDistanceKm } from "@/lib/tripAutomation";
+import { fetchHistoricalWeather } from "@/lib/weather";
 import { TailwindDropdown } from "./TailwindDropdown";
 
 export type MapViewMode = "street" | "satellite";
@@ -55,6 +61,7 @@ interface JourneyMapProps {
   onAddPhotosToPlace: (photoId: string, files: FileList) => void;
   onDeleteGalleryPhoto?: (photoId: string, galleryIndex: number) => void;
   onSetCoverPhoto?: (photoId: string, galleryIndex: number) => void;
+  onUpdateWeather?: (photoId: string, weatherLabel: string) => void;
 }
 
 const ROUTE_SOURCE_ID = "journey-route-source";
@@ -167,6 +174,7 @@ export function JourneyMap({
   onAddPhotosToPlace,
   onDeleteGalleryPhoto,
   onSetCoverPhoto,
+  onUpdateWeather,
 }: JourneyMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const attachPhotoInputRef = useRef<HTMLInputElement>(null);
@@ -192,6 +200,9 @@ export function JourneyMap({
     index: 0,
   });
   const [detailOpenForId, setDetailOpenForId] = useState<string | null>(null);
+  const [promptOpenForId, setPromptOpenForId] = useState<string | null>(null);
+  const [compareForId, setCompareForId] = useState<string | null>(null);
+  const [compareSplit, setCompareSplit] = useState(50);
   const [zoomView, setZoomView] = useState<{
     key: string;
     scale: number;
@@ -317,16 +328,16 @@ export function JourneyMap({
       const targetGroupKey = selected ? getGroupKey(selected) : null;
       const sameDayAndGroupGeo = targetGroupKey
         ? photosRef.current
-            .filter(
-              (p): p is MemoryPhoto & { latitude: number; longitude: number } =>
-                p.latitude !== null &&
-                p.longitude !== null &&
-                getGroupKey(p) === targetGroupKey &&
-                (!hideDupRef.current || !p.isDuplicate)
-            )
-            .sort(
-              (a, b) => (a.sortOrder ?? a.capturedAtMs) - (b.sortOrder ?? b.capturedAtMs)
-            )
+          .filter(
+            (p): p is MemoryPhoto & { latitude: number; longitude: number } =>
+              p.latitude !== null &&
+              p.longitude !== null &&
+              getGroupKey(p) === targetGroupKey &&
+              (!hideDupRef.current || !p.isDuplicate)
+          )
+          .sort(
+            (a, b) => (a.sortOrder ?? a.capturedAtMs) - (b.sortOrder ?? b.capturedAtMs)
+          )
         : [];
 
       routeSource.setData({
@@ -735,10 +746,57 @@ export function JourneyMap({
   const currentCardImage = activeGallery[safeGalleryIdx] ?? null;
   const isDetailOpen = Boolean(
     activePhoto &&
-      currentCardImage &&
-      detailOpenForId === activePhoto.id &&
-      !pinTargetLabel
+    currentCardImage &&
+    detailOpenForId === activePhoto.id &&
+    !pinTargetLabel
   );
+
+  const nearbyComparePhoto =
+    activePhoto && activePhoto.latitude !== null && activePhoto.longitude !== null
+      ? photos.find((p) => {
+        if (p.id === activePhoto.id || p.isDuplicate) return false;
+        if (p.latitude === null || p.longitude === null) return false;
+        if (!p.storyUrl && !p.thumbnailUrl) return false;
+        const dist = haversineDistanceKm(
+          activePhoto.latitude!,
+          activePhoto.longitude!,
+          p.latitude,
+          p.longitude
+        );
+        const dayDiff = Math.abs(p.capturedAtMs - activePhoto.capturedAtMs) / (1000 * 60 * 60 * 24);
+        return dist <= 0.15 && dayDiff >= 1;
+      }) ?? null
+      : null;
+
+  const isComparing = Boolean(
+    isDetailOpen && activePhoto && nearbyComparePhoto && compareForId === activePhoto.id
+  );
+
+  useEffect(() => {
+    if (
+      !isDetailOpen ||
+      !activePhoto ||
+      activePhoto.weatherLabel ||
+      activePhoto.latitude === null ||
+      activePhoto.longitude === null ||
+      !onUpdateWeather
+    ) {
+      return;
+    }
+    let cancelled = false;
+    void fetchHistoricalWeather(
+      activePhoto.latitude,
+      activePhoto.longitude,
+      activePhoto.capturedAtMs
+    ).then((label) => {
+      if (!cancelled && label) {
+        onUpdateWeather(activePhoto.id, label);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isDetailOpen, activePhoto, onUpdateWeather]);
   const currentZoomKey = `${detailOpenForId ?? ""}::${safeGalleryIdx}`;
   const activeZoom =
     zoomView.key === currentZoomKey ? zoomView : { key: currentZoomKey, scale: 1, x: 0, y: 0 };
@@ -780,7 +838,7 @@ export function JourneyMap({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [isDetailOpen, activeGallery.length, activePhotoId, safeGalleryIdx]);
 
-  const handleDownloadCurrentImage = useCallback(async () => {
+  async function handleDownloadCurrentImage() {
     if (!activePhoto || !currentCardImage) return;
     const rawBase = (activePhoto.fileName || activePhoto.placeName || "memory-photo").trim();
     const hasExt = /\.[a-z0-9]{2,5}$/i.test(rawBase);
@@ -813,7 +871,7 @@ export function JourneyMap({
     } catch {
       triggerDownload(currentCardImage);
     }
-  }, [activeGallery.length, activePhoto, currentCardImage, safeGalleryIdx]);
+  }
 
   return (
     <div className="relative h-full w-full overflow-hidden bg-[var(--map-canvas)]">
@@ -825,22 +883,20 @@ export function JourneyMap({
         <button
           type="button"
           onClick={() => setMapModeOverride("street")}
-          className={`cursor-pointer rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
-            mapMode === "street"
-              ? "bg-[var(--accent-pine)] text-[var(--on-accent)]"
-              : "text-[var(--ink-secondary)] hover:bg-[var(--paper-muted)]"
-          }`}
+          className={`cursor-pointer rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${mapMode === "street"
+            ? "bg-[var(--accent-pine)] text-[var(--on-accent)]"
+            : "text-[var(--ink-secondary)] hover:bg-[var(--paper-muted)]"
+            }`}
         >
           Bản đồ
         </button>
         <button
           type="button"
           onClick={() => setMapModeOverride("satellite")}
-          className={`cursor-pointer rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
-            mapMode === "satellite"
-              ? "bg-[var(--accent-pine)] text-[var(--on-accent)]"
-              : "text-[var(--ink-secondary)] hover:bg-[var(--paper-muted)]"
-          }`}
+          className={`cursor-pointer rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${mapMode === "satellite"
+            ? "bg-[var(--accent-pine)] text-[var(--on-accent)]"
+            : "text-[var(--ink-secondary)] hover:bg-[var(--paper-muted)]"
+            }`}
         >
           Vệ tinh
         </button>
@@ -964,161 +1020,200 @@ export function JourneyMap({
         activePhoto.longitude !== null &&
         cardPos &&
         !pinTargetLabel && (
-        <div
-          style={{
-            left: `${cardPos.x}px`,
-            top: `${cardPos.y}px`,
-          }}
-          className="absolute z-25 w-[calc(100%-24px)] max-w-[320px] rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-glass)] shadow-xl backdrop-blur-[22px] sm:w-[248px]"
-        >
-          <input
-            ref={attachPhotoInputRef}
-            type="file"
-            multiple
-            accept="image/*"
-            className="hidden"
-            onChange={(e) => {
-              if (e.target.files && e.target.files.length > 0) {
-                onAddPhotosToPlace(activePhoto.id, e.target.files);
-                e.target.value = "";
-              }
+          <div
+            style={{
+              left: `${cardPos.x}px`,
+              top: `${cardPos.y}px`,
             }}
-          />
-
-          <button
-            type="button"
-            onClick={() => attachPhotoInputRef.current?.click()}
-            className="absolute top-2 left-2 z-20 inline-flex cursor-pointer items-center gap-1 rounded-full bg-[var(--cinema-toast)] px-2 py-1 text-[10px] font-semibold text-[var(--on-accent)] opacity-90 hover:opacity-100"
-            title="Thêm ảnh cho địa điểm này"
+            className="absolute z-25 w-[calc(100%-24px)] max-w-[320px] rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-glass)] shadow-xl backdrop-blur-[22px] sm:w-[248px]"
           >
-            <ImagePlus className="h-3 w-3" />
-            Ảnh
-          </button>
+            <input
+              ref={attachPhotoInputRef}
+              type="file"
+              multiple
+              accept="image/*"
+              className="hidden"
+              onChange={(e) => {
+                if (e.target.files && e.target.files.length > 0) {
+                  onAddPhotosToPlace(activePhoto.id, e.target.files);
+                  e.target.value = "";
+                }
+              }}
+            />
 
-          <button
-            type="button"
-            onClick={() => onSelectPhoto(null)}
-            className="absolute top-2 right-2 z-20 flex h-6 w-6 cursor-pointer items-center justify-center rounded-full bg-[var(--cinema-toast)] text-[var(--on-accent)] opacity-85 hover:opacity-100"
-            title="Đóng thẻ"
-            aria-label="Đóng thẻ"
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
-
-          {currentCardImage ? (
-            <div className="relative h-32 w-full overflow-hidden rounded-t-2xl bg-[var(--cinema-surface)]">
-              <button
-                type="button"
-                onClick={() => setDetailOpenForId(activePhoto.id)}
-                className="relative block h-full w-full cursor-zoom-in focus-visible:outline-none"
-                title="Bấm để xem chi tiết ảnh"
-                aria-label="Xem chi tiết ảnh"
-              >
-                <img
-                  src={currentCardImage}
-                  alt=""
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-35 blur-md"
-                />
-                <img
-                  src={currentCardImage}
-                  alt={activePhoto.placeName || activePhoto.fileName}
-                  className="relative h-full w-full object-contain transition-transform duration-200 hover:scale-[1.02]"
-                />
-              </button>
-              {activeGallery.length > 1 && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setGalleryState({
-                        photoId: activePhotoId,
-                        index: safeGalleryIdx <= 0 ? activeGallery.length - 1 : safeGalleryIdx - 1,
-                      })
-                    }
-                    className="absolute top-1/2 left-1.5 z-20 -translate-y-1/2 cursor-pointer rounded-full bg-[var(--cinema-toast)] p-1 text-[var(--on-accent)]"
-                    aria-label="Ảnh trước"
-                  >
-                    <ChevronLeft className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setGalleryState({
-                        photoId: activePhotoId,
-                        index: safeGalleryIdx >= activeGallery.length - 1 ? 0 : safeGalleryIdx + 1,
-                      })
-                    }
-                    className="absolute top-1/2 right-1.5 z-20 -translate-y-1/2 cursor-pointer rounded-full bg-[var(--cinema-toast)] p-1 text-[var(--on-accent)]"
-                    aria-label="Ảnh sau"
-                  >
-                    <ChevronRight className="h-3.5 w-3.5" />
-                  </button>
-                  <span className="absolute right-2 bottom-1.5 z-20 rounded-full bg-[var(--cinema-toast)] px-2 py-0.5 text-[10px] font-semibold tabular-nums text-[var(--on-accent)]">
-                    {safeGalleryIdx + 1}/{activeGallery.length}
-                  </span>
-                </>
-              )}
-            </div>
-          ) : (
             <button
               type="button"
               onClick={() => attachPhotoInputRef.current?.click()}
-              className="flex h-24 w-full cursor-pointer flex-col items-center justify-center gap-1 overflow-hidden rounded-t-2xl bg-[var(--paper-muted)] text-xs font-medium text-[var(--ink-secondary)] hover:bg-[var(--line-soft)]"
+              className="absolute top-2 left-2 z-20 inline-flex cursor-pointer items-center gap-1 rounded-full bg-[var(--cinema-toast)] px-2 py-1 text-[10px] font-semibold text-[var(--on-accent)] opacity-90 hover:opacity-100"
+              title="Thêm ảnh cho địa điểm này"
             >
-              <ImagePlus className="h-5 w-5 text-[var(--accent-pine)]" />
-              <span>Thêm ảnh cho điểm này</span>
+              <ImagePlus className="h-3 w-3" />
+              Ảnh
             </button>
-          )}
 
-          <div className="p-2.5">
-            {activePhoto.placeName && (
-              <p className="mb-1 truncate text-xs font-bold text-[var(--ink-primary)]">
-                {activePhoto.placeName}
-              </p>
+            <button
+              type="button"
+              onClick={() => onSelectPhoto(null)}
+              className="absolute top-2 right-2 z-20 flex h-6 w-6 cursor-pointer items-center justify-center rounded-full bg-[var(--cinema-toast)] text-[var(--on-accent)] opacity-85 hover:opacity-100"
+              title="Đóng thẻ"
+              aria-label="Đóng thẻ"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+
+            {currentCardImage ? (
+              <div className="relative h-32 w-full overflow-hidden rounded-t-2xl bg-[var(--cinema-surface)]">
+                <button
+                  type="button"
+                  onClick={() => setDetailOpenForId(activePhoto.id)}
+                  className="relative block h-full w-full cursor-zoom-in focus-visible:outline-none"
+                  title="Bấm để xem chi tiết ảnh"
+                  aria-label="Xem chi tiết ảnh"
+                >
+                  <img
+                    src={currentCardImage}
+                    alt=""
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-35 blur-md"
+                  />
+                  <img
+                    src={currentCardImage}
+                    alt={activePhoto.placeName || activePhoto.fileName}
+                    className="relative h-full w-full object-contain transition-transform duration-200 hover:scale-[1.02]"
+                  />
+                </button>
+                {activeGallery.length > 1 && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setGalleryState({
+                          photoId: activePhotoId,
+                          index: safeGalleryIdx <= 0 ? activeGallery.length - 1 : safeGalleryIdx - 1,
+                        })
+                      }
+                      className="absolute top-1/2 left-1.5 z-20 -translate-y-1/2 cursor-pointer rounded-full bg-[var(--cinema-toast)] p-1 text-[var(--on-accent)]"
+                      aria-label="Ảnh trước"
+                    >
+                      <ChevronLeft className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setGalleryState({
+                          photoId: activePhotoId,
+                          index: safeGalleryIdx >= activeGallery.length - 1 ? 0 : safeGalleryIdx + 1,
+                        })
+                      }
+                      className="absolute top-1/2 right-1.5 z-20 -translate-y-1/2 cursor-pointer rounded-full bg-[var(--cinema-toast)] p-1 text-[var(--on-accent)]"
+                      aria-label="Ảnh sau"
+                    >
+                      <ChevronRight className="h-3.5 w-3.5" />
+                    </button>
+                    <span className="absolute right-2 bottom-1.5 z-20 rounded-full bg-[var(--cinema-toast)] px-2 py-0.5 text-[10px] font-semibold tabular-nums text-[var(--on-accent)]">
+                      {safeGalleryIdx + 1}/{activeGallery.length}
+                    </span>
+                  </>
+                )}
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => attachPhotoInputRef.current?.click()}
+                className="flex h-24 w-full cursor-pointer flex-col items-center justify-center gap-1 overflow-hidden rounded-t-2xl bg-[var(--paper-muted)] text-xs font-medium text-[var(--ink-secondary)] hover:bg-[var(--line-soft)]"
+              >
+                <ImagePlus className="h-5 w-5 text-[var(--accent-pine)]" />
+                <span>Thêm ảnh cho điểm này</span>
+              </button>
             )}
-            <div className="mb-1.5 flex items-center gap-1.5">
-              <input
-                id="map-card-group-name"
-                name="groupName"
-                type="text"
-                value={activePhoto.groupName ?? "Chuyến đi chính"}
-                onChange={(e) => onUpdateGroupName(activePhoto.id, e.target.value)}
-                aria-label="Tên mục"
-                title="Tên mục (chỉ các điểm cùng ngày và cùng mục mới nối nhau)"
-                className="min-w-0 flex-1 rounded-md border border-[var(--line-soft)] bg-[var(--paper-muted)] px-2 py-0.5 text-[11px] font-semibold text-[var(--accent-pine)] focus:border-[var(--accent-pine)] focus:outline-none"
-              />
-              <span className="shrink-0 text-[10px] font-medium tabular-nums text-[var(--ink-muted)]">
-                {formatDateDDMMYY(activePhoto.capturedAtMs)}
-              </span>
-            </div>
-            <input
-              id="map-card-caption"
-              name="caption"
-              type="text"
-              value={activePhoto.caption ?? ""}
-              placeholder="Thêm chú thích kỷ niệm…"
-              onChange={(e) => onUpdateCaption(activePhoto.id, e.target.value)}
-              className="w-full rounded-lg border border-[var(--line-soft)] bg-[var(--paper-bg)] px-2 py-1 text-xs font-medium text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:border-[var(--accent-pine)] focus:outline-none"
-            />
-            <div className="mt-1.5 flex min-w-0 items-center justify-between gap-2 text-[11px] text-[var(--ink-secondary)]">
-              <TailwindDropdown
-                id="map-card-category"
-                compact
-                menuDirection="up"
-                ariaLabel="Phân loại mục"
-                value={activePhoto.category ?? "travel"}
-                options={PLACE_CATEGORIES.map((c) => ({ value: c.id, label: c.label }))}
-                onChange={(val) => onUpdateCategory(activePhoto.id, val as PlaceCategory)}
-                className="w-[116px] shrink-0"
-              />
-              <span className="min-w-0 truncate text-[var(--ink-muted)]">
-                {activePhoto.provinceNew ?? "Đã ghim"}
-              </span>
+
+            <div className="p-2.5">
+              {activePhoto.placeName && (
+                <p className="mb-1 truncate text-xs font-bold text-[var(--ink-primary)]">
+                  {activePhoto.placeName}
+                </p>
+              )}
+              <div className="mb-1.5 flex items-center gap-1.5">
+                <input
+                  id="map-card-group-name"
+                  name="groupName"
+                  type="text"
+                  value={activePhoto.groupName ?? "Chuyến đi chính"}
+                  onChange={(e) => onUpdateGroupName(activePhoto.id, e.target.value)}
+                  aria-label="Tên mục"
+                  title="Tên mục (chỉ các điểm cùng ngày và cùng mục mới nối nhau)"
+                  className="min-w-0 flex-1 rounded-md border border-[var(--line-soft)] bg-[var(--paper-muted)] px-2 py-0.5 text-[11px] font-semibold text-[var(--accent-pine)] focus:border-[var(--accent-pine)] focus:outline-none"
+                />
+                <span className="shrink-0 text-[10px] font-medium tabular-nums text-[var(--ink-muted)]">
+                  {formatDateDDMMYY(activePhoto.capturedAtMs)}
+                </span>
+              </div>
+              <div className="flex items-center gap-1">
+                <input
+                  id="map-card-caption"
+                  name="caption"
+                  type="text"
+                  value={activePhoto.caption ?? ""}
+                  placeholder="Thêm chú thích kỷ niệm…"
+                  onChange={(e) => onUpdateCaption(activePhoto.id, e.target.value)}
+                  className="min-w-0 flex-1 rounded-lg border border-[var(--line-soft)] bg-[var(--paper-bg)] px-2 py-1 text-xs font-medium text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:border-[var(--accent-pine)] focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() =>
+                    setPromptOpenForId((prev) => (prev === activePhoto.id ? null : activePhoto.id))
+                  }
+                  title="Gợi ý câu nhật ký"
+                  aria-label="Gợi ý câu nhật ký"
+                  className={`flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border transition-colors ${promptOpenForId === activePhoto.id
+                    ? "border-[var(--accent-amber)] bg-[var(--accent-amber-bg)] text-[var(--accent-amber)]"
+                    : "border-[var(--line-soft)] bg-[var(--paper-bg)] text-[var(--accent-amber)] hover:bg-[var(--paper-muted)]"
+                    }`}
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              {promptOpenForId === activePhoto.id && (
+                <div className="mt-1.5 flex flex-col gap-1 rounded-lg border border-[var(--line-soft)] bg-[var(--paper-bg)] p-1.5">
+                  {getCaptionSuggestions({
+                    placeName: activePhoto.placeName,
+                    category: activePhoto.category,
+                    capturedAtMs: activePhoto.capturedAtMs,
+                    provinceNew: activePhoto.provinceNew,
+                    weatherLabel: activePhoto.weatherLabel,
+                  }).map((suggestion) => (
+                    <button
+                      key={suggestion}
+                      type="button"
+                      onClick={() => {
+                        onUpdateCaption(activePhoto.id, suggestion);
+                        setPromptOpenForId(null);
+                      }}
+                      className="cursor-pointer rounded-md px-1.5 py-1 text-left text-[11px] leading-snug text-[var(--ink-secondary)] hover:bg-[var(--paper-muted)] hover:text-[var(--ink-primary)]"
+                    >
+                      {suggestion}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <div className="mt-1.5 flex min-w-0 items-center justify-between gap-2 text-[11px] text-[var(--ink-secondary)]">
+                <TailwindDropdown
+                  id="map-card-category"
+                  compact
+                  menuDirection="up"
+                  ariaLabel="Phân loại mục"
+                  value={activePhoto.category ?? "travel"}
+                  options={PLACE_CATEGORIES.map((c) => ({ value: c.id, label: c.label }))}
+                  onChange={(val) => onUpdateCategory(activePhoto.id, val as PlaceCategory)}
+                  className="w-[116px] shrink-0"
+                />
+                <span className="min-w-0 truncate text-[var(--ink-muted)]">
+                  {activePhoto.provinceNew ?? "Đã ghim"}
+                </span>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        )}
 
       {mapError && (
         <div className="absolute top-16 left-1/2 z-30 -translate-x-1/2 rounded-xl bg-[var(--danger-bg)] px-4 py-2 text-xs font-medium text-[var(--danger)] shadow-md">
@@ -1147,13 +1242,16 @@ export function JourneyMap({
           >
             <div
               onWheel={(e) => {
+                if (isComparing) return;
                 e.preventDefault();
                 const delta = e.deltaY < 0 ? 0.25 : -0.25;
                 applyZoomScale(activeZoom.scale + delta);
               }}
-              onDoubleClick={() => applyZoomScale(activeZoom.scale > 1 ? 1 : 2)}
+              onDoubleClick={() => {
+                if (!isComparing) applyZoomScale(activeZoom.scale > 1 ? 1 : 2);
+              }}
               onPointerDown={(e) => {
-                if (activeZoom.scale <= 1 || e.button !== 0) return;
+                if (isComparing || activeZoom.scale <= 1 || e.button !== 0) return;
                 if ((e.target as HTMLElement).closest("button")) return;
                 panDragRef.current = {
                   active: true,
@@ -1181,7 +1279,7 @@ export function JourneyMap({
                 panDragRef.current.active = false;
               }}
               onTouchStart={(e) => {
-                if (e.touches.length === 2) {
+                if (!isComparing && e.touches.length === 2) {
                   const dx = e.touches[0].clientX - e.touches[1].clientX;
                   const dy = e.touches[0].clientY - e.touches[1].clientY;
                   pinchStartRef.current = {
@@ -1191,7 +1289,7 @@ export function JourneyMap({
                 }
               }}
               onTouchMove={(e) => {
-                if (e.touches.length === 2 && pinchStartRef.current) {
+                if (!isComparing && e.touches.length === 2 && pinchStartRef.current) {
                   const dx = e.touches[0].clientX - e.touches[1].clientX;
                   const dy = e.touches[0].clientY - e.touches[1].clientY;
                   const dist = Math.hypot(dx, dy);
@@ -1207,57 +1305,115 @@ export function JourneyMap({
                   pinchStartRef.current = null;
                 }
               }}
-              className={`relative flex min-h-[220px] flex-1 touch-none items-center justify-center overflow-hidden bg-[var(--cinema-surface)] select-none ${
-                activeZoom.scale > 1 ? "cursor-grab active:cursor-grabbing" : "cursor-zoom-in"
-              }`}
+              className={`relative flex min-h-[220px] flex-1 touch-none items-center justify-center overflow-hidden bg-[var(--cinema-surface)] select-none ${isComparing
+                ? "cursor-ew-resize"
+                : activeZoom.scale > 1
+                  ? "cursor-grab active:cursor-grabbing"
+                  : "cursor-zoom-in"
+                }`}
             >
-              <img
-                src={currentCardImage}
-                alt={activePhoto.placeName || activePhoto.fileName}
-                draggable={false}
-                style={{
-                  transform: `translate3d(${activeZoom.x}px, ${activeZoom.y}px, 0) scale(${activeZoom.scale})`,
-                }}
-                className="max-h-[65dvh] w-full object-contain transition-transform duration-100 ease-out"
-              />
+              {isComparing && nearbyComparePhoto ? (
+                (() => {
+                  const earlier =
+                    nearbyComparePhoto.capturedAtMs <= activePhoto.capturedAtMs
+                      ? nearbyComparePhoto
+                      : activePhoto;
+                  const later = earlier.id === activePhoto.id ? nearbyComparePhoto : activePhoto;
+                  const earlierSrc = earlier.storyUrl ?? earlier.thumbnailUrl!;
+                  const laterSrc = later.storyUrl ?? later.thumbnailUrl!;
+                  return (
+                    <div className="relative flex h-[60dvh] w-full items-center justify-center">
+                      <img
+                        src={laterSrc}
+                        alt={`Nay (${formatDateDDMMYY(later.capturedAtMs)})`}
+                        draggable={false}
+                        className="max-h-full w-full object-contain"
+                      />
+                      <div
+                        className="absolute inset-0 flex items-center justify-center"
+                        style={{ clipPath: `inset(0 ${100 - compareSplit}% 0 0)` }}
+                      >
+                        <img
+                          src={earlierSrc}
+                          alt={`Xưa (${formatDateDDMMYY(earlier.capturedAtMs)})`}
+                          draggable={false}
+                          className="max-h-full w-full object-contain"
+                        />
+                      </div>
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute top-0 bottom-0 w-0.5 bg-white shadow-[0_0_8px_rgba(0,0,0,0.7)]"
+                        style={{ left: `${compareSplit}%` }}
+                      />
+                      <span className="absolute bottom-14 left-3 rounded-full bg-black/70 px-2.5 py-0.5 text-[11px] font-semibold text-amber-300 tabular-nums">
+                        Xưa · {formatDateDDMMYY(earlier.capturedAtMs)}
+                      </span>
+                      <span className="absolute right-3 bottom-14 rounded-full bg-black/70 px-2.5 py-0.5 text-[11px] font-semibold text-white tabular-nums">
+                        Nay · {formatDateDDMMYY(later.capturedAtMs)}
+                      </span>
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        value={compareSplit}
+                        onChange={(e) => setCompareSplit(Number(e.target.value))}
+                        aria-label="Kéo so sánh Xưa và Nay"
+                        className="absolute right-4 bottom-3 left-4 z-20 accent-[var(--accent-amber)]"
+                      />
+                    </div>
+                  );
+                })()
+              ) : (
+                <>
+                  <img
+                    src={currentCardImage}
+                    alt={activePhoto.placeName || activePhoto.fileName}
+                    draggable={false}
+                    style={{
+                      transform: `translate3d(${activeZoom.x}px, ${activeZoom.y}px, 0) scale(${activeZoom.scale})`,
+                    }}
+                    className="max-h-[65dvh] w-full object-contain transition-transform duration-100 ease-out"
+                  />
 
-              {/* Cụm nút phóng to / thu nhỏ / đặt lại */}
-              <div className="absolute bottom-3 left-3 z-20 flex items-center gap-1 rounded-full bg-[var(--cinema-toast)] px-2 py-1 text-xs font-semibold text-[var(--on-accent)]">
-                <button
-                  type="button"
-                  disabled={activeZoom.scale <= 1}
-                  onClick={() => applyZoomScale(activeZoom.scale - 0.5)}
-                  aria-label="Thu nhỏ ảnh"
-                  title="Thu nhỏ"
-                  className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full hover:bg-white/15 disabled:opacity-35"
-                >
-                  <ZoomOut className="h-3.5 w-3.5" />
-                </button>
-                <span className="min-w-[38px] text-center text-[11px] tabular-nums">
-                  {Math.round(activeZoom.scale * 100)}%
-                </span>
-                <button
-                  type="button"
-                  disabled={activeZoom.scale >= 4}
-                  onClick={() => applyZoomScale(activeZoom.scale + 0.5)}
-                  aria-label="Phóng to ảnh"
-                  title="Phóng to"
-                  className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full hover:bg-white/15 disabled:opacity-35"
-                >
-                  <ZoomIn className="h-3.5 w-3.5" />
-                </button>
-                {activeZoom.scale > 1 && (
-                  <button
-                    type="button"
-                    onClick={() => applyZoomScale(1)}
-                    aria-label="Đặt lại kích thước gốc"
-                    title="Về 100%"
-                    className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full hover:bg-white/15"
-                  >
-                    <RotateCcw className="h-3 w-3" />
-                  </button>
-                )}
-              </div>
+                  {/* Cụm nút phóng to / thu nhỏ / đặt lại */}
+                  <div className="absolute bottom-3 left-3 z-20 flex items-center gap-1 rounded-full bg-[var(--cinema-toast)] px-2 py-1 text-xs font-semibold text-[var(--on-accent)]">
+                    <button
+                      type="button"
+                      disabled={activeZoom.scale <= 1}
+                      onClick={() => applyZoomScale(activeZoom.scale - 0.5)}
+                      aria-label="Thu nhỏ ảnh"
+                      title="Thu nhỏ"
+                      className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full hover:bg-white/15 disabled:opacity-35"
+                    >
+                      <ZoomOut className="h-3.5 w-3.5" />
+                    </button>
+                    <span className="min-w-[38px] text-center text-[11px] tabular-nums">
+                      {Math.round(activeZoom.scale * 100)}%
+                    </span>
+                    <button
+                      type="button"
+                      disabled={activeZoom.scale >= 4}
+                      onClick={() => applyZoomScale(activeZoom.scale + 0.5)}
+                      aria-label="Phóng to ảnh"
+                      title="Phóng to"
+                      className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full hover:bg-white/15 disabled:opacity-35"
+                    >
+                      <ZoomIn className="h-3.5 w-3.5" />
+                    </button>
+                    {activeZoom.scale > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => applyZoomScale(1)}
+                        aria-label="Đặt lại kích thước gốc"
+                        title="Về 100%"
+                        className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full hover:bg-white/15"
+                      >
+                        <RotateCcw className="h-3 w-3" />
+                      </button>
+                    )}
+                  </div>
+                </>
+              )}
 
               <div className="absolute top-3 left-3 flex items-center gap-2">
                 <button
@@ -1311,6 +1467,23 @@ export function JourneyMap({
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                     <span className="hidden sm:inline">Xóa ảnh</span>
+                  </button>
+                )}
+                {nearbyComparePhoto && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setCompareForId((prev) => (prev === activePhoto.id ? null : activePhoto.id))
+                    }
+                    aria-label="So sánh Xưa và Nay"
+                    title="So sánh 2 ảnh cùng vị trí"
+                    className={`inline-flex h-8 cursor-pointer items-center gap-1 rounded-full px-2.5 text-xs font-semibold opacity-90 hover:opacity-100 ${isComparing
+                      ? "bg-[var(--accent-amber)] text-[var(--on-accent)]"
+                      : "bg-[var(--cinema-toast)] text-amber-300"
+                      }`}
+                  >
+                    <Columns2 className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">Xưa &amp; Nay</span>
                   </button>
                 )}
               </div>
@@ -1400,6 +1573,12 @@ export function JourneyMap({
                 {activePhoto.latitude !== null && activePhoto.longitude !== null && (
                   <span>
                     {activePhoto.latitude.toFixed(5)}, {activePhoto.longitude.toFixed(5)}
+                  </span>
+                )}
+                {activePhoto.weatherLabel && (
+                  <span className="inline-flex items-center gap-1 text-[var(--accent-amber)]">
+                    <CloudSun className="h-3.5 w-3.5" />
+                    {activePhoto.weatherLabel}
                   </span>
                 )}
                 {activePhoto.camera && (

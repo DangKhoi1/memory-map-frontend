@@ -7,6 +7,8 @@ const strict_1 = __importDefault(require("node:assert/strict"));
 const node_test_1 = __importDefault(require("node:test"));
 const db_1 = require("../lib/db");
 const shareStorage_1 = require("../lib/shareStorage");
+const storyPrompts_1 = require("../lib/storyPrompts");
+const weather_1 = require("../lib/weather");
 function makePhoto(overrides = {}) {
     return {
         id: "p-1",
@@ -91,4 +93,19 @@ function makePhoto(overrides = {}) {
         groupName: "  Ăn sáng  ",
     });
     strict_1.default.equal(key, "05/01/26::Ăn sáng");
+});
+(0, node_test_1.default)("getCaptionSuggestions and describeWmoWeatherCode generate contextual Vietnamese labels", () => {
+    strict_1.default.equal((0, weather_1.describeWmoWeatherCode)(0), "Trời quang");
+    strict_1.default.equal((0, weather_1.describeWmoWeatherCode)(61), "Có mưa");
+    strict_1.default.equal((0, weather_1.describeWmoWeatherCode)(null), "Thời tiết ôn hòa");
+    const prompts = (0, storyPrompts_1.getCaptionSuggestions)({
+        placeName: "Hồ Xuân Hương",
+        category: "travel",
+        capturedAtMs: new Date(2026, 4, 1, 16, 0).getTime(),
+        provinceNew: "Lâm Đồng",
+        weatherLabel: "22°C · Trời quang",
+    });
+    strict_1.default.equal(prompts.length, 3);
+    strict_1.default.ok(prompts[0].includes("Hồ Xuân Hương"));
+    strict_1.default.ok(prompts[0].includes("buổi chiều"));
 });

@@ -15,6 +15,7 @@ import {
   Plus,
   RotateCcw,
   Settings,
+  Shuffle,
   Sparkles,
   Trash2,
 } from "lucide-react";
@@ -74,12 +75,14 @@ interface LibraryOverview {
     photo: MemoryPhoto;
     yearsAgo: number;
   } | null;
+  rouletteTargets: Array<{ tripId: string; photoId: string }>;
 }
 
 function buildLibraryOverview(
   libraryData: Array<{ trip: TripRecord; photos: MemoryPhoto[] }>
 ): LibraryOverview {
   const allProvinces = new Set<string>();
+  const rouletteTargets: Array<{ tripId: string; photoId: string }> = [];
   let totalPhotos = 0;
   let totalDistanceKm = 0;
   let onThisDay: LibraryOverview["onThisDay"] = null;
@@ -101,6 +104,9 @@ function buildLibraryOverview(
     totalPhotos += active.length;
     totalDistanceKm += calculateTotalDistanceKm(active);
     provinces.forEach((p) => allProvinces.add(p));
+    for (const p of located) {
+      rouletteTargets.push({ tripId: trip.id, photoId: p.id });
+    }
 
     if (!onThisDay) {
       for (const p of active) {
@@ -150,6 +156,7 @@ function buildLibraryOverview(
     totalProvinces: allProvinces.size,
     totalDistanceKm: Math.round(totalDistanceKm * 10) / 10,
     onThisDay,
+    rouletteTargets,
   };
 }
 
@@ -161,6 +168,7 @@ export function TripsLibrary() {
     totalProvinces: 0,
     totalDistanceKm: 0,
     onThisDay: null,
+    rouletteTargets: [],
   });
   const cards = overview.cards;
   const [isLoaded, setIsLoaded] = useState(false);
@@ -291,6 +299,23 @@ export function TripsLibrary() {
 
           <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
             <ThemeToggle />
+            {overview.rouletteTargets.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  const list = overview.rouletteTargets;
+                  const pick = list[Math.floor(Math.random() * list.length)];
+                  if (pick) {
+                    router.push(`/trips/${pick.tripId}?focus=${encodeURIComponent(pick.photoId)}`);
+                  }
+                }}
+                className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--line-soft)] bg-[var(--paper-bg)] px-2.5 text-xs font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--paper-muted)]"
+                title="Du hành ngẫu nhiên tới 1 kỷ niệm bất kỳ"
+              >
+                <Shuffle className="h-3.5 w-3.5 text-[var(--accent-amber)]" />
+                <span className="hidden sm:inline">Ngẫu nhiên</span>
+              </button>
+            )}
             <Link
               href="/provinces"
               className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-[var(--line-soft)] bg-[var(--paper-bg)] px-2.5 text-xs font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--paper-muted)]"
