@@ -1,37 +1,37 @@
 "use client";
 
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   AlertCircle,
   Calendar,
-  Clock,
+  Copy,
   Film,
-  History,
-  Hourglass,
-  Map as MapIcon,
   MapPin,
+  MoreVertical,
   Plus,
   RotateCcw,
+  Search,
   Settings,
   Sparkles,
   Trash2,
-  Zap,
+  X,
 } from "lucide-react";
 import {
   createTrip,
   deleteTripAndPhotos,
   formatDateDDMMYY,
+  getPhotosByTripId,
   getTripLibraryData,
   savePhotosBatch,
   type MemoryPhoto,
   type TripRecord,
 } from "@/lib/db";
 import { createSampleDalatTrip } from "@/lib/sampleTrip";
-import { calculateTotalDistanceKm } from "@/lib/tripAutomation";
-import { QuickMemoryModal } from "./QuickMemoryModal";
+import { AppShell } from "./AppShell";
+import { TailwindDropdown } from "./TailwindDropdown";
 import { ThemeToggle } from "./ThemeToggle";
 import { TripWizardModal } from "./TripWizardModal";
 
@@ -41,6 +41,8 @@ interface TripCardData {
   locatedCount: number;
   provinceCount: number;
   dateRange: string;
+  year: number;
+  latestMs: number;
   coverUrl: string | null;
 }
 
@@ -66,38 +68,10 @@ function getIosTipSnapshot(): boolean {
   return isIos && !isStandalone && !dismissed;
 }
 
-interface LibraryOverview {
-  cards: TripCardData[];
-  totalPhotos: number;
-  totalProvinces: number;
-  totalDistanceKm: number;
-  topProvince: string | null;
-  topTripTitle: string | null;
-  onThisDay: {
-    tripId: string;
-    tripTitle: string;
-    photo: MemoryPhoto;
-    yearsAgo: number;
-  } | null;
-}
-
-function buildLibraryOverview(
+function buildTripCards(
   libraryData: Array<{ trip: TripRecord; photos: MemoryPhoto[] }>
-): LibraryOverview {
-  const allProvinces = new Set<string>();
-  const provinceCounts = new Map<string, number>();
-  let topTripTitle: string | null = null;
-  let topTripCount = 0;
-  let totalPhotos = 0;
-  let totalDistanceKm = 0;
-  let onThisDay: LibraryOverview["onThisDay"] = null;
-
-  const now = new Date();
-  const todayMonth = now.getMonth();
-  const todayDate = now.getDate();
-  const todayYear = now.getFullYear();
-
-  const cards = libraryData.map(({ trip, photos }) => {
+): TripCardData[] {
+  return libraryData.map(({ trip, photos }) => {
     const active = photos.filter((p) => !p.isDuplicate);
     const located = active.filter((p) => p.latitude !== null && p.longitude !== null);
     const provinces = new Set(
@@ -106,44 +80,14 @@ function buildLibraryOverview(
         .filter((name): name is string => Boolean(name && name !== "Ngoài Việt Nam"))
     );
 
-    totalPhotos += active.length;
-    totalDistanceKm += calculateTotalDistanceKm(active);
-    provinces.forEach((p) => allProvinces.add(p));
-    for (const p of active) {
-      if (p.provinceNew && p.provinceNew !== "Ngoài Việt Nam") {
-        provinceCounts.set(p.provinceNew, (provinceCounts.get(p.provinceNew) ?? 0) + 1);
-      }
-    }
-    if (active.length > topTripCount) {
-      topTripCount = active.length;
-      topTripTitle = trip.title;
-    }
-
-    if (!onThisDay) {
-      for (const p of active) {
-        if (!p.storyUrl && !p.thumbnailUrl) continue;
-        const d = new Date(p.capturedAtMs);
-        if (
-          d.getMonth() === todayMonth &&
-          d.getDate() === todayDate &&
-          d.getFullYear() < todayYear
-        ) {
-          onThisDay = {
-            tripId: trip.id,
-            tripTitle: trip.title,
-            photo: p,
-            yearsAgo: todayYear - d.getFullYear(),
-          };
-          break;
-        }
-      }
-    }
-
+    const sortedByTime = [...active].sort((a, b) => a.capturedAtMs - b.capturedAtMs);
     let dateRange = formatDateDDMMYY(trip.createdAtMs);
-    if (active.length > 0) {
-      const first = formatDateDDMMYY(active[0].capturedAtMs);
-      const last = formatDateDDMMYY(active[active.length - 1].capturedAtMs);
+    let latestMs = trip.createdAtMs;
+    if (sortedByTime.length > 0) {
+      const first = formatDateDDMMYY(sortedByTime[0].capturedAtMs);
+      const last = formatDateDDMMYY(sortedByTime[sortedByTime.length - 1].capturedAtMs);
       dateRange = first === last ? first : `${first} – ${last}`;
+      latestMs = sortedByTime[sortedByTime.length - 1].capturedAtMs;
     }
 
     const cover =
@@ -157,47 +101,25 @@ function buildLibraryOverview(
       locatedCount: located.length,
       provinceCount: provinces.size,
       dateRange,
+      year: new Date(latestMs).getFullYear(),
+      latestMs,
       coverUrl: cover,
     };
   });
-
-  let topProvince: string | null = null;
-  let topProvHits = 0;
-  for (const [prov, count] of provinceCounts.entries()) {
-    if (count > topProvHits) {
-      topProvHits = count;
-      topProvince = prov;
-    }
-  }
-
-  return {
-    cards,
-    totalPhotos,
-    totalProvinces: allProvinces.size,
-    totalDistanceKm: Math.round(totalDistanceKm * 10) / 10,
-    topProvince,
-    topTripTitle,
-    onThisDay,
-  };
 }
 
 export function TripsLibrary() {
   const router = useRouter();
-  const [overview, setOverview] = useState<LibraryOverview>({
-    cards: [],
-    totalPhotos: 0,
-    totalProvinces: 0,
-    totalDistanceKm: 0,
-    topProvince: null,
-    topTripTitle: null,
-    onThisDay: null,
-  });
-  const cards = overview.cards;
+  const [cards, setCards] = useState<TripCardData[]>([]);
   const [isLoaded, setIsLoaded] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [wizardOpen, setWizardOpen] = useState(false);
-  const [quickMemoryOpen, setQuickMemoryOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [yearFilter, setYearFilter] = useState<string>("all");
+  const [sortBy, setSortBy] = useState<"newest" | "oldest" | "most-points">("newest");
+  const [openMenuTripId, setOpenMenuTripId] = useState<string | null>(null);
+
   const showIosInstallTip = useSyncExternalStore(
     subscribeIosTip,
     getIosTipSnapshot,
@@ -212,7 +134,7 @@ export function TripsLibrary() {
     setLoadError(null);
     try {
       const libraryData = await getTripLibraryData();
-      setOverview(buildLibraryOverview(libraryData));
+      setCards(buildTripCards(libraryData));
     } catch {
       setLoadError("Không thể tải danh sách hành trình từ trình duyệt.");
     } finally {
@@ -226,7 +148,7 @@ export function TripsLibrary() {
       try {
         const libraryData = await getTripLibraryData();
         if (cancelled) return;
-        setOverview(buildLibraryOverview(libraryData));
+        setCards(buildTripCards(libraryData));
         setLoadError(null);
       } catch {
         if (cancelled) return;
@@ -242,6 +164,15 @@ export function TripsLibrary() {
   }, []);
 
   useEffect(() => {
+    if (!openMenuTripId) return;
+    function closeMenu() {
+      setOpenMenuTripId(null);
+    }
+    window.addEventListener("click", closeMenu);
+    return () => window.removeEventListener("click", closeMenu);
+  }, [openMenuTripId]);
+
+  useEffect(() => {
     if (!pendingDeleteTrip) return;
     function onKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape" && !deletingTrip) {
@@ -251,6 +182,29 @@ export function TripsLibrary() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [pendingDeleteTrip, deletingTrip]);
+
+  const availableYears = useMemo(() => {
+    const years = new Set<number>();
+    for (const c of cards) years.add(c.year);
+    return Array.from(years).sort((a, b) => b - a);
+  }, [cards]);
+
+  const filteredCards = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const list = cards.filter((c) => {
+      if (yearFilter !== "all" && String(c.year) !== yearFilter) return false;
+      if (!q) return true;
+      return (
+        c.trip.title.toLowerCase().includes(q) ||
+        c.dateRange.toLowerCase().includes(q)
+      );
+    });
+    return [...list].sort((a, b) => {
+      if (sortBy === "oldest") return a.latestMs - b.latestMs;
+      if (sortBy === "most-points") return b.photoCount - a.photoCount;
+      return b.latestMs - a.latestMs;
+    });
+  }, [cards, searchQuery, yearFilter, sortBy]);
 
   async function handleCreateSampleTrip() {
     if (creating) return;
@@ -265,8 +219,30 @@ export function TripsLibrary() {
     }
   }
 
+  async function handleDuplicateTrip(trip: TripRecord) {
+    setOpenMenuTripId(null);
+    if (creating) return;
+    setCreating(true);
+    try {
+      const newTrip = await createTrip(`${trip.title} (Bản sao)`);
+      const existingPhotos = await getPhotosByTripId(trip.id);
+      if (existingPhotos.length > 0) {
+        const cloned: MemoryPhoto[] = existingPhotos.map((p, idx) => ({
+          ...p,
+          id: `${newTrip.id}-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+          tripId: newTrip.id,
+        }));
+        await savePhotosBatch(cloned);
+      }
+      await loadTrips();
+    } finally {
+      setCreating(false);
+    }
+  }
+
   function requestDeleteTrip(tripId: string, title: string, e: React.MouseEvent) {
     e.stopPropagation();
+    setOpenMenuTripId(null);
     setPendingDeleteTrip({ id: tripId, title });
   }
 
@@ -283,392 +259,314 @@ export function TripsLibrary() {
   }
 
   return (
-    <div className="min-h-dvh bg-[var(--paper-bg)] text-[var(--ink-primary)]">
-      <header className="border-b border-[var(--line-soft)] bg-[var(--paper-card)] px-4 py-3 sm:px-6 sm:py-3.5">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2.5">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <Image
-              src="/logo.png"
-              alt="Logo Bản đồ Ký ức"
-              width={36}
-              height={36}
-              className="h-9 w-9 shrink-0 rounded-xl border border-[var(--line-soft)] bg-white object-contain p-0.5 shadow-xs"
-              priority
-            />
-            <div className="min-w-0">
-              <h1 className="truncate text-base font-bold leading-tight">Thư viện hành trình</h1>
-              <p className="hidden truncate text-xs text-[var(--ink-muted)] sm:block">
-                Mỗi chuyến đi lưu riêng trên máy của bạn
-              </p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-            <ThemeToggle />
-            <Link
-              href="/calendar"
-              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-[var(--line-soft)] bg-[var(--paper-bg)] px-3 text-sm font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--paper-muted)] sm:h-8 sm:px-2.5 sm:text-xs"
-              title="Lịch ký ức theo tháng và năm"
-            >
-              <Calendar className="h-4 w-4 text-[var(--accent-amber)] sm:h-3.5 sm:w-3.5" />
-              <span className="hidden md:inline">Lịch</span>
-            </Link>
-            <Link
-              href="/timeline"
-              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-[var(--line-soft)] bg-[var(--paper-bg)] px-3 text-sm font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--paper-muted)] sm:h-8 sm:px-2.5 sm:text-xs"
-              title="Dòng thời gian ký ức"
-            >
-              <Clock className="h-4 w-4 text-[var(--accent-pine)] sm:h-3.5 sm:w-3.5" />
-              <span className="hidden md:inline">Dòng thời gian</span>
-            </Link>
-            <Link
-              href="/provinces"
-              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-[var(--line-soft)] bg-[var(--paper-bg)] px-3 text-sm font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--paper-muted)] sm:h-8 sm:px-2.5 sm:text-xs"
-              title="Bản đồ các tỉnh Việt Nam đã đi qua"
-            >
-              <MapIcon className="h-4 w-4 text-[var(--accent-pine)] sm:h-3.5 sm:w-3.5" />
-              <span className="hidden sm:inline">Bản đồ VN</span>
-            </Link>
-            <Link
-              href="/story"
-              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-[var(--line-soft)] bg-[var(--paper-bg)] px-3 text-sm font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--paper-muted)] sm:h-8 sm:px-2.5 sm:text-xs"
-              title="Mục kể chuyện hành trình"
-            >
-              <Film className="h-4 w-4 text-[var(--accent-amber)] sm:h-3.5 sm:w-3.5" />
-              <span className="hidden sm:inline">Kể chuyện</span>
-            </Link>
-            <Link
-              href="/settings"
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--line-soft)] bg-[var(--paper-bg)] text-[var(--ink-primary)] transition-colors hover:bg-[var(--paper-muted)] sm:h-8 sm:w-8"
-              title="Cài đặt & Riêng tư"
-              aria-label="Cài đặt"
-            >
-              <Settings className="h-4 w-4" />
-            </Link>
-            <button
-              type="button"
-              onClick={() => setQuickMemoryOpen(true)}
-              className="hidden h-8 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border border-[var(--accent-amber)]/40 bg-[var(--accent-amber-bg)] px-3 text-xs font-semibold text-[var(--accent-amber)] transition-opacity hover:opacity-90 sm:inline-flex"
-              title="Lưu nhanh 1 ký ức mới (< 2 phút)"
-            >
-              <Zap className="h-3.5 w-3.5" />
-              Lưu nhanh
-            </button>
-            <button
-              type="button"
-              disabled={creating}
-              onClick={() => setWizardOpen(true)}
-              className="hidden h-8 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg bg-[var(--accent-pine)] px-3 text-xs font-semibold text-[var(--on-accent)] transition-opacity hover:opacity-95 disabled:opacity-50 sm:inline-flex"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              Hành trình mới
-            </button>
-          </div>
-        </div>
-      </header>
-
-      <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
-        {!isLoaded ? (
-          <div className="rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] px-6 py-12 text-center">
-            <p className="text-sm font-medium text-[var(--ink-secondary)]">
-              Đang tải thư viện hành trình…
-            </p>
-          </div>
-        ) : loadError ? (
-          <div className="mx-auto max-w-md rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] p-6 text-center">
-            <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-[var(--danger-bg)] text-[var(--danger)]">
-              <AlertCircle className="h-5 w-5" />
-            </div>
-            <h2 className="mt-3 text-sm font-bold text-[var(--ink-primary)]">
-              Không tải được dữ liệu
-            </h2>
-            <p className="mt-1 text-xs text-[var(--ink-muted)]">{loadError}</p>
-            <button
-              type="button"
-              onClick={() => void loadTrips()}
-              className="mt-4 inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[var(--accent-pine)] px-4 py-2.5 text-sm font-semibold text-[var(--on-accent)] sm:py-2 sm:text-xs"
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-              Thử lại
-            </button>
-          </div>
-        ) : (
-          <div className="space-y-5">
-            {showIosInstallTip && (
-              <div className="flex items-center justify-between gap-3 rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] px-4 py-3 text-xs">
-                <p className="text-[var(--ink-secondary)]">
-                  Trên iPhone, bấm nút <strong>Chia sẻ</strong> rồi chọn{" "}
-                  <strong>Thêm vào MH chính</strong> để mở Bản đồ Ký ức như app và xem lại khi mất
-                  mạng.
+    <AppShell>
+      <div className="min-h-dvh bg-[var(--paper-bg)] text-[var(--ink-primary)]">
+        <header className="sticky top-0 z-20 border-b border-[var(--line-soft)] bg-[var(--paper-card)] px-4 py-3 sm:px-6">
+          <div className="mx-auto flex max-w-5xl items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <Image
+                src="/logo.png"
+                alt="Logo Memory Map"
+                width={34}
+                height={34}
+                className="h-8 w-8 shrink-0 rounded-xl border border-[var(--line-soft)] bg-white object-contain p-0.5 shadow-xs lg:hidden"
+                priority
+              />
+              <div className="min-w-0">
+                <h1 className="truncate text-base font-bold leading-tight sm:text-lg">
+                  Hành trình của tôi
+                </h1>
+                <p className="hidden truncate text-xs text-[var(--ink-muted)] sm:block">
+                  Quản lý các chuyến đi, bản đồ ký ức và câu chuyện trên máy của bạn
                 </p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    window.localStorage.setItem("memory-map-ios-tip-dismissed", "1");
-                    window.dispatchEvent(new Event(IOS_TIP_EVENT));
-                  }}
-                  className="shrink-0 cursor-pointer rounded-lg border border-[var(--line-soft)] px-3 py-1.5 text-sm font-semibold text-[var(--ink-muted)] hover:bg-[var(--paper-muted)] sm:px-2.5 sm:py-1 sm:text-xs"
-                >
-                  Đã hiểu
-                </button>
               </div>
-            )}
-
-            {cards.length > 0 && (
-              <section className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-                <div className="rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] px-3.5 py-3">
-                  <p className="text-[11px] font-medium text-[var(--ink-muted)]">Hành trình</p>
-                  <p className="mt-0.5 text-lg font-bold text-[var(--ink-primary)] tabular-nums">
-                    {cards.length}
-                  </p>
-                </div>
-                <div className="rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] px-3.5 py-3">
-                  <p className="text-[11px] font-medium text-[var(--ink-muted)]">Điểm &amp; Ảnh</p>
-                  <p className="mt-0.5 text-lg font-bold text-[var(--ink-primary)] tabular-nums">
-                    {overview.totalPhotos}
-                  </p>
-                </div>
-                <Link
-                  href="/provinces"
-                  className="rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] px-3.5 py-3 transition-colors hover:border-[var(--accent-pine)]"
-                >
-                  <p className="text-[11px] font-medium text-[var(--ink-muted)]">Tỉnh đã qua</p>
-                  <p className="mt-0.5 text-lg font-bold text-[var(--accent-pine)] tabular-nums">
-                    {overview.totalProvinces}/34
-                  </p>
-                </Link>
-                <div
-                  className="rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] px-3.5 py-3"
-                  title="Ước tính theo đường thẳng (chim bay) giữa các điểm"
-                >
-                  <p className="text-[11px] font-medium text-[var(--ink-muted)]">
-                    Quãng đường (ước tính)
-                  </p>
-                  <p className="mt-0.5 text-lg font-bold text-[var(--accent-amber)] tabular-nums">
-                    {overview.totalDistanceKm} km
-                  </p>
-                </div>
-              </section>
-            )}
-
-            {cards.length > 0 && (overview.topProvince || overview.topTripTitle) && (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] px-4 py-2.5 text-xs text-[var(--ink-secondary)]">
-                <span className="font-semibold text-[var(--ink-primary)]">
-                  Tổng kết hành trình:
-                </span>
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-                  {overview.topProvince && (
-                    <span>
-                      Ghé nhiều nhất:{" "}
-                      <strong className="text-[var(--accent-pine)]">{overview.topProvince}</strong>
-                    </span>
-                  )}
-                  {overview.topTripTitle && (
-                    <span>
-                      Chuyến nhiều điểm nhất:{" "}
-                      <strong className="text-[var(--ink-primary)]">{overview.topTripTitle}</strong>
-                    </span>
-                  )}
-                </div>
-              </div>
-            )}
-
-            <div className="flex flex-wrap items-center gap-2">
-              <Link
-                href="/places"
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--line-soft)] bg-[var(--paper-card)] px-3.5 py-2 text-sm font-semibold text-[var(--ink-primary)] hover:border-[var(--accent-pine)] sm:px-3 sm:py-1.5 sm:text-xs"
-              >
-                <MapPin className="h-4 w-4 text-[var(--accent-pine)] sm:h-3.5 sm:w-3.5" />
-                Những nơi từng đến
-              </Link>
-              <Link
-                href="/capsule"
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--line-soft)] bg-[var(--paper-card)] px-3.5 py-2 text-sm font-semibold text-[var(--ink-primary)] hover:border-[var(--accent-amber)] sm:px-3 sm:py-1.5 sm:text-xs"
-              >
-                <Hourglass className="h-4 w-4 text-[var(--accent-amber)] sm:h-3.5 sm:w-3.5" />
-                Hộp thời gian
-              </Link>
             </div>
 
-            {overview.onThisDay && (
+            <div className="flex items-center gap-2">
+              <div className="lg:hidden">
+                <ThemeToggle />
+              </div>
               <Link
-                href={`/trips/${overview.onThisDay.tripId}`}
-                className="flex items-center gap-3 rounded-2xl border border-[var(--accent-amber)]/35 bg-[var(--accent-amber-bg)]/55 p-3 transition-colors hover:border-[var(--accent-amber)]"
+                href="/settings"
+                className="flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--line-soft)] bg-[var(--paper-bg)] text-[var(--ink-primary)] transition-colors hover:bg-[var(--paper-muted)] lg:hidden"
+                title="Cài đặt & Dữ liệu"
+                aria-label="Cài đặt & Dữ liệu"
               >
-                <img
-                  src={
-                    overview.onThisDay.photo.thumbnailUrl ??
-                    overview.onThisDay.photo.storyUrl!
-                  }
-                  alt={overview.onThisDay.photo.placeName || overview.onThisDay.photo.fileName}
-                  className="h-14 w-14 shrink-0 rounded-xl object-cover"
-                />
-                <div className="min-w-0 flex-1">
-                  <p className="inline-flex items-center gap-1 text-[11px] font-bold text-[var(--accent-amber)]">
-                    <History className="h-3.5 w-3.5" />
-                    Ngày này {overview.onThisDay.yearsAgo} năm trước
-                  </p>
-                  <p className="mt-0.5 truncate text-xs font-bold text-[var(--ink-primary)]">
-                    {overview.onThisDay.photo.placeName ||
-                      overview.onThisDay.photo.caption ||
-                      overview.onThisDay.tripTitle}
-                  </p>
-                  <p className="truncate text-[11px] text-[var(--ink-secondary)]">
-                    Trong chuyến: {overview.onThisDay.tripTitle}
-                  </p>
-                </div>
+                <Settings className="h-4 w-4" />
               </Link>
-            )}
-
-            {cards.length === 0 && (
-              <section className="flex flex-col items-center rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] p-5 text-center sm:p-6">
-                <div className="mb-4 w-36 overflow-hidden rounded-2xl border border-[var(--line-soft)] bg-[#f6efe3]">
-                  <Image
-                    src="/assets/illustrations/empty-library.jpg"
-                    alt="Chưa có hành trình nào"
-                    width={288}
-                    height={288}
-                    className="aspect-square w-full object-cover"
-                  />
-                </div>
-                <h2 className="text-base font-bold text-[var(--ink-primary)]">
-                  Chưa có hành trình nào được lưu
-                </h2>
-                <p className="mt-1.5 max-w-md text-xs leading-relaxed text-[var(--ink-muted)] sm:text-sm">
-                  Hãy tạo một hành trình mới để tải ảnh có GPS, tự ghim điểm trên bản đồ, hoặc mở
-                  chuyến Đà Lạt mẫu để xem thử cách ghép tuyến theo từng ngày.
-                </p>
-              </section>
-            )}
-
-            <div className="grid grid-cols-2 gap-2.5 sm:hidden">
-              <button
-                type="button"
-                onClick={() => setQuickMemoryOpen(true)}
-                className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-[var(--accent-amber)]/40 bg-[var(--accent-amber-bg)] px-3 py-3.5 text-base font-semibold text-[var(--accent-amber)]"
-              >
-                <Zap className="h-4 w-4" />
-                Lưu nhanh
-              </button>
               <button
                 type="button"
                 disabled={creating}
                 onClick={() => setWizardOpen(true)}
-                className="flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-[var(--accent-pine)] px-3 py-3.5 text-base font-semibold text-[var(--on-accent)] transition-opacity hover:opacity-95 disabled:opacity-60"
+                className="inline-flex h-9 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl bg-[var(--accent-pine)] px-3.5 text-xs font-semibold text-[var(--on-accent)] transition-opacity hover:opacity-95 disabled:opacity-50 sm:text-sm"
               >
                 <Plus className="h-4 w-4" />
                 Hành trình mới
               </button>
             </div>
+          </div>
+        </header>
 
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {cards.map((card) => (
-                <article
-                  key={card.trip.id}
-                  onClick={() => {
-                    router.push(`/trips/${card.trip.id}`);
-                  }}
-                  className="holo-card group relative flex min-h-[220px] cursor-pointer flex-col rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] hover:border-[var(--accent-pine)]"
-                >
-                  <div className="relative h-32 w-full rounded-t-2xl bg-[var(--paper-muted)]">
-                    {card.coverUrl ? (
-                      <img
-                        src={card.coverUrl}
-                        alt={card.trip.title}
-                        className="h-full w-full rounded-t-2xl object-cover"
-                      />
-                    ) : (
-                      <img
-                        src="/assets/illustrations/default-trip-cover.svg"
-                        alt={card.trip.title}
-                        className="h-full w-full rounded-t-2xl object-cover"
-                      />
+        <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
+          {!isLoaded ? (
+            <div className="rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] px-6 py-12 text-center">
+              <p className="text-sm font-medium text-[var(--ink-secondary)]">
+                Đang tải danh sách hành trình…
+              </p>
+            </div>
+          ) : loadError ? (
+            <div className="mx-auto max-w-md rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] p-6 text-center">
+              <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-[var(--danger-bg)] text-[var(--danger)]">
+                <AlertCircle className="h-5 w-5" />
+              </div>
+              <h2 className="mt-3 text-sm font-bold text-[var(--ink-primary)]">
+                Không tải được dữ liệu
+              </h2>
+              <p className="mt-1 text-xs text-[var(--ink-muted)]">{loadError}</p>
+              <button
+                type="button"
+                onClick={() => void loadTrips()}
+                className="mt-4 inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[var(--accent-pine)] px-4 py-2.5 text-sm font-semibold text-[var(--on-accent)] sm:py-2 sm:text-xs"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                Thử lại
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-5">
+              {showIosInstallTip && (
+                <div className="flex items-center justify-between gap-3 rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] px-4 py-3 text-xs">
+                  <p className="text-[var(--ink-secondary)]">
+                    Trên iPhone, bấm nút <strong>Chia sẻ</strong> rồi chọn{" "}
+                    <strong>Thêm vào MH chính</strong> để mở Memory Map như app và xem lại khi mất
+                    mạng.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      window.localStorage.setItem("memory-map-ios-tip-dismissed", "1");
+                      window.dispatchEvent(new Event(IOS_TIP_EVENT));
+                    }}
+                    className="shrink-0 cursor-pointer rounded-lg border border-[var(--line-soft)] px-3 py-1.5 text-xs font-semibold text-[var(--ink-muted)] hover:bg-[var(--paper-muted)]"
+                  >
+                    Đã hiểu
+                  </button>
+                </div>
+              )}
+
+              {cards.length > 0 && (
+                <section className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+                  <div className="relative flex-1">
+                    <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[var(--ink-muted)]" />
+                    <input
+                      type="text"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder="Tìm theo tên hành trình hoặc ngày…"
+                      aria-label="Tìm kiếm hành trình"
+                      className="w-full rounded-xl border border-[var(--line-soft)] bg-[var(--paper-card)] py-2 pr-9 pl-9 text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:border-[var(--accent-pine)] focus:outline-none"
+                    />
+                    {searchQuery && (
+                      <button
+                        type="button"
+                        onClick={() => setSearchQuery("")}
+                        aria-label="Xóa từ khóa tìm kiếm"
+                        className="absolute top-1/2 right-2.5 -translate-y-1/2 cursor-pointer rounded-md p-1 text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
                     )}
                   </div>
 
-                  <div className="flex flex-1 flex-col justify-between p-3.5">
-                    <div>
-                      <h2 className="truncate text-sm font-bold text-[var(--ink-primary)]">
-                        {card.trip.title}
-                      </h2>
-                      <p className="mt-1 inline-flex items-center gap-1.5 text-xs text-[var(--ink-muted)] tabular-nums">
-                        <Calendar className="h-3.5 w-3.5 text-[var(--accent-amber)]" />
-                        {card.dateRange}
-                      </p>
-                    </div>
+                  <div className="flex items-center gap-2">
+                    <TailwindDropdown
+                      value={yearFilter}
+                      ariaLabel="Lọc theo năm"
+                      onChange={setYearFilter}
+                      options={[
+                        { value: "all", label: "Tất cả năm" },
+                        ...availableYears.map((yr) => ({
+                          value: String(yr),
+                          label: `Năm ${yr}`,
+                        })),
+                      ]}
+                    />
 
-                    <div className="mt-3 flex items-center justify-between gap-2 border-t border-[var(--line-soft)] pt-2.5 text-xs text-[var(--ink-secondary)] tabular-nums">
-                      <div className="flex items-center gap-2.5">
-                        <span className="inline-flex items-center gap-1 font-medium text-[var(--accent-pine)]">
-                          <MapPin className="h-3.5 w-3.5" />
-                          {card.locatedCount}/{card.photoCount} điểm
-                        </span>
-                        <span>{card.provinceCount} tỉnh</span>
-                      </div>
-
-                      <div
-                        className="flex items-center gap-1.5"
-                        onClick={(e) => e.stopPropagation()}
-                        onMouseDown={(e) => e.stopPropagation()}
-                      >
-                        <Link
-                          href={`/trips/${card.trip.id}/story`}
-                          className="inline-flex items-center gap-1 rounded-lg border border-[var(--line-soft)] bg-[var(--paper-bg)] px-2.5 py-1.5 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--paper-muted)]"
-                          title="Xem Story"
-                        >
-                          <Film className="h-3.5 w-3.5 text-[var(--accent-amber)]" />
-                          Story
-                        </Link>
-                        <button
-                          type="button"
-                          onClick={(e) => requestDeleteTrip(card.trip.id, card.trip.title, e)}
-                          className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[var(--danger)]/25 bg-[var(--danger-bg)] px-2.5 py-1.5 text-xs font-semibold text-[var(--danger)] hover:opacity-90"
-                          title="Xóa hành trình"
-                          aria-label={`Xóa hành trình ${card.trip.title}`}
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                          Xóa
-                        </button>
-                      </div>
-                    </div>
+                    <TailwindDropdown
+                      value={sortBy}
+                      align="right"
+                      ariaLabel="Sắp xếp hành trình"
+                      onChange={(val) =>
+                        setSortBy(val as "newest" | "oldest" | "most-points")
+                      }
+                      options={[
+                        { value: "newest", label: "Mới nhất" },
+                        { value: "oldest", label: "Cũ nhất" },
+                        { value: "most-points", label: "Nhiều ký ức nhất" },
+                      ]}
+                    />
                   </div>
-                </article>
-              ))}
-            </div>
+                </section>
+              )}
 
-            {cards.length === 0 && (
-              <div className="flex justify-center pt-2">
-                <button
-                  type="button"
-                  disabled={creating}
-                  onClick={() => void handleCreateSampleTrip()}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[var(--line-soft)] bg-[var(--paper-card)] px-4 py-2.5 text-sm font-semibold text-[var(--ink-secondary)] transition-colors hover:bg-[var(--paper-muted)] hover:text-[var(--ink-primary)] disabled:opacity-50 sm:py-2 sm:text-xs"
-                >
-                  <Sparkles className="h-3.5 w-3.5 text-[var(--accent-amber)]" />
-                  Thêm chuyến Đà Lạt mẫu để xem thử
-                </button>
-              </div>
-            )}
+              {cards.length === 0 ? (
+                <section className="flex flex-col items-center rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] p-6 text-center">
+                  <div className="mb-4 w-36 overflow-hidden rounded-2xl border border-[var(--line-soft)] bg-[#f6efe3]">
+                    <Image
+                      src="/assets/illustrations/empty-library.jpg"
+                      alt="Chưa có hành trình nào"
+                      width={288}
+                      height={288}
+                      className="aspect-square w-full object-cover"
+                    />
+                  </div>
+                  <h2 className="text-base font-bold text-[var(--ink-primary)]">
+                    Chưa có hành trình nào được lưu
+                  </h2>
+                  <p className="mt-1.5 max-w-md text-xs leading-relaxed text-[var(--ink-muted)] sm:text-sm">
+                    Hãy tạo hành trình mới để nạp ảnh có GPS, tự ghim điểm trên bản đồ, hoặc mở
+                    chuyến Đà Lạt mẫu để xem thử.
+                  </p>
+                  <div className="mt-4 flex flex-wrap justify-center gap-2.5">
+                    <button
+                      type="button"
+                      disabled={creating}
+                      onClick={() => setWizardOpen(true)}
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[var(--accent-pine)] px-4 py-2.5 text-sm font-semibold text-[var(--on-accent)] disabled:opacity-50"
+                    >
+                      <Plus className="h-4 w-4" />
+                      Tạo hành trình mới
+                    </button>
+                    <button
+                      type="button"
+                      disabled={creating}
+                      onClick={() => void handleCreateSampleTrip()}
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[var(--line-soft)] bg-[var(--paper-bg)] px-4 py-2.5 text-sm font-semibold text-[var(--ink-secondary)] hover:bg-[var(--paper-muted)] disabled:opacity-50"
+                    >
+                      <Sparkles className="h-4 w-4 text-[var(--accent-amber)]" />
+                      Thêm chuyến Đà Lạt mẫu
+                    </button>
+                  </div>
+                </section>
+              ) : filteredCards.length === 0 ? (
+                <section className="rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] p-8 text-center">
+                  <p className="text-sm font-bold text-[var(--ink-primary)]">
+                    Không tìm thấy hành trình phù hợp
+                  </p>
+                  <p className="mt-1 text-xs text-[var(--ink-muted)]">
+                    Hãy thử đổi từ khóa hoặc xóa bộ lọc năm hiện tại.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchQuery("");
+                      setYearFilter("all");
+                    }}
+                    className="mt-4 inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[var(--line-soft)] bg-[var(--paper-bg)] px-4 py-2 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--paper-muted)]"
+                  >
+                    Xóa bộ lọc
+                  </button>
+                </section>
+              ) : (
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  {filteredCards.map((card) => {
+                    const isMenuOpen = openMenuTripId === card.trip.id;
+                    return (
+                      <article
+                        key={card.trip.id}
+                        onClick={() => router.push(`/trips/${card.trip.id}`)}
+                        className="holo-card group relative flex min-h-[220px] cursor-pointer flex-col rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] hover:border-[var(--accent-pine)]"
+                      >
+                        <div className="relative h-36 w-full rounded-t-2xl bg-[var(--paper-muted)]">
+                          <img
+                            src={
+                              card.coverUrl ?? "/assets/illustrations/default-trip-cover.svg"
+                            }
+                            alt={card.trip.title}
+                            className="h-full w-full rounded-t-2xl object-cover"
+                          />
+                        </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <Link
-                href="/places"
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--line-soft)] bg-[var(--paper-card)] px-3.5 py-2 text-sm font-semibold text-[var(--ink-primary)] hover:border-[var(--accent-pine)] sm:px-3 sm:py-1.5 sm:text-xs"
-              >
-                <MapPin className="h-4 w-4 text-[var(--accent-pine)] sm:h-3.5 sm:w-3.5" />
-                Những nơi từng đến
-              </Link>
-              <Link
-                href="/capsule"
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--line-soft)] bg-[var(--paper-card)] px-3.5 py-2 text-sm font-semibold text-[var(--ink-primary)] hover:border-[var(--accent-amber)] sm:px-3 sm:py-1.5 sm:text-xs"
-              >
-                <Hourglass className="h-4 w-4 text-[var(--accent-amber)] sm:h-3.5 sm:w-3.5" />
-                Hộp thời gian
-              </Link>
+                        <div className="flex flex-1 flex-col justify-between p-3.5">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <h2 className="truncate text-sm font-bold text-[var(--ink-primary)]">
+                                {card.trip.title}
+                              </h2>
+                              <p className="mt-1 inline-flex items-center gap-1.5 text-xs text-[var(--ink-muted)] tabular-nums">
+                                <Calendar className="h-3.5 w-3.5 text-[var(--accent-amber)]" />
+                                {card.dateRange}
+                              </p>
+                            </div>
+
+                            <div
+                              className="relative"
+                              onClick={(e) => e.stopPropagation()}
+                              onMouseDown={(e) => e.stopPropagation()}
+                            >
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setOpenMenuTripId((prev) =>
+                                    prev === card.trip.id ? null : card.trip.id
+                                  );
+                                }}
+                                aria-label={`Tùy chọn cho ${card.trip.title}`}
+                                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-transparent text-[var(--ink-muted)] hover:border-[var(--line-soft)] hover:bg-[var(--paper-bg)] hover:text-[var(--ink-primary)]"
+                              >
+                                <MoreVertical className="h-4 w-4" />
+                              </button>
+
+                              {isMenuOpen && (
+                                <div className="absolute top-9 right-0 z-30 w-44 rounded-xl border border-[var(--line-soft)] bg-[var(--paper-card)] p-1.5 shadow-xl">
+                                  <Link
+                                    href={`/trips/${card.trip.id}/story`}
+                                    className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--paper-muted)]"
+                                  >
+                                    <Film className="h-3.5 w-3.5 text-[var(--accent-amber)]" />
+                                    Xem câu chuyện
+                                  </Link>
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleDuplicateTrip(card.trip)}
+                                    className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--paper-muted)]"
+                                  >
+                                    <Copy className="h-3.5 w-3.5 text-[var(--accent-pine)]" />
+                                    Nhân bản hành trình
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={(e) =>
+                                      requestDeleteTrip(card.trip.id, card.trip.title, e)
+                                    }
+                                    className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-[var(--danger)] hover:bg-[var(--danger-bg)]"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                    Xóa hành trình
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="mt-3 flex items-center justify-between gap-2 border-t border-[var(--line-soft)] pt-2.5 text-xs text-[var(--ink-secondary)] tabular-nums">
+                            <span className="inline-flex items-center gap-1 font-medium text-[var(--accent-pine)]">
+                              <MapPin className="h-3.5 w-3.5" />
+                              {card.locatedCount}/{card.photoCount} điểm
+                            </span>
+                            <span>{card.provinceCount} tỉnh</span>
+                          </div>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
             </div>
-          </div>
-        )}
-      </main>
+          )}
+        </main>
+      </div>
 
       {pendingDeleteTrip && (
         <div
@@ -694,7 +592,7 @@ export function TripsLibrary() {
                 type="button"
                 disabled={deletingTrip}
                 onClick={() => setPendingDeleteTrip(null)}
-                className="cursor-pointer rounded-xl border border-[var(--line-soft)] bg-[var(--paper-bg)] px-4 py-2.5 text-sm font-semibold text-[var(--ink-primary)] hover:bg-[var(--paper-muted)] disabled:opacity-50 sm:px-3.5 sm:py-2 sm:text-xs"
+                className="cursor-pointer rounded-xl border border-[var(--line-soft)] bg-[var(--paper-bg)] px-4 py-2 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--paper-muted)] disabled:opacity-50"
               >
                 Hủy
               </button>
@@ -702,7 +600,7 @@ export function TripsLibrary() {
                 type="button"
                 disabled={deletingTrip}
                 onClick={() => void confirmDeleteTrip()}
-                className="cursor-pointer rounded-xl bg-[var(--danger)] px-4 py-2.5 text-sm font-semibold text-[var(--on-accent)] disabled:opacity-50 sm:px-3.5 sm:py-2 sm:text-xs"
+                className="cursor-pointer rounded-xl bg-[var(--danger)] px-4 py-2 text-xs font-semibold text-[var(--on-accent)] disabled:opacity-50"
               >
                 {deletingTrip ? "Đang xóa…" : "Xóa hành trình"}
               </button>
@@ -710,6 +608,7 @@ export function TripsLibrary() {
           </div>
         </div>
       )}
+
       {wizardOpen && (
         <TripWizardModal
           onClose={() => setWizardOpen(false)}
@@ -719,16 +618,6 @@ export function TripsLibrary() {
           }}
         />
       )}
-      {quickMemoryOpen && (
-        <QuickMemoryModal
-          trips={cards.map((c) => c.trip)}
-          onClose={() => setQuickMemoryOpen(false)}
-          onSaved={(tripId, photoId) => {
-            setQuickMemoryOpen(false);
-            router.push(`/trips/${tripId}?focus=${encodeURIComponent(photoId)}`);
-          }}
-        />
-      )}
-    </div>
+    </AppShell>
   );
 }

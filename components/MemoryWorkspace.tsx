@@ -66,6 +66,7 @@ import { JourneyMap } from "./JourneyMap";
 import { NewPlaceModal } from "./NewPlaceModal";
 import { TailwindDatePicker } from "./TailwindDatePicker";
 import { ThemeToggle } from "./ThemeToggle";
+import { TripSubNav } from "./TripSubNav";
 
 type PinTarget =
   | { type: "photo"; photoId: string; label: string }
@@ -913,6 +914,15 @@ export function MemoryWorkspace({ tripId }: { tripId: string }) {
           )}
         </div>
       </header>
+
+      <TripSubNav
+        tripId={tripId}
+        missingCount={
+          photos.filter((p) => !p.isDuplicate && (p.latitude === null || p.longitude === null))
+            .length
+        }
+        hasStory={storySlides.length > 0}
+      />
 
       {/* Khung 2 cột trên PC/Laptop; Bottom sheet trên Điện thoại */}
       <div className="relative flex min-h-0 flex-1 flex-col md:flex-row">

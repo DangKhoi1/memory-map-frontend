@@ -69,9 +69,9 @@ export function MemoryTimelineView() {
         <div className="mx-auto flex max-w-4xl items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <Link
-              href="/trips"
+              href="/explore"
               className="flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--line-soft)] bg-[var(--paper-bg)] hover:bg-[var(--paper-muted)] sm:h-8 sm:w-8"
-              aria-label="Quay lại Thư viện"
+              aria-label="Quay lại Khám phá"
             >
               <ArrowLeft className="h-4 w-4" />
             </Link>

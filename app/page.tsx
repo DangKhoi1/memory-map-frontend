@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { ImagePlus, ShieldCheck, Sparkles } from "lucide-react";
+import { HomeJournalView } from "@/components/HomeJournalView";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import {
   createTrip,
@@ -46,22 +47,20 @@ const ONBOARDING_STEPS = [
 export default function HomePage() {
   const router = useRouter();
   const [checking, setChecking] = useState(true);
+  const [hasTrips, setHasTrips] = useState(false);
   const [busy, setBusy] = useState(false);
   const [stepIdx, setStepIdx] = useState(0);
 
   useEffect(() => {
     void getAllTrips()
       .then((trips) => {
-        if (trips.length > 0) {
-          router.replace("/trips");
-        } else {
-          setChecking(false);
-        }
+        setHasTrips(trips.length > 0);
+        setChecking(false);
       })
       .catch(() => {
         setChecking(false);
       });
-  }, [router]);
+  }, []);
 
   async function handleStartBlank() {
     if (busy) return;
@@ -84,6 +83,10 @@ export default function HomePage() {
         Đang mở Bản đồ Ký ức…
       </div>
     );
+  }
+
+  if (hasTrips) {
+    return <HomeJournalView />;
   }
 
   return (

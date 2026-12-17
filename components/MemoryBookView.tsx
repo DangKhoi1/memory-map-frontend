@@ -14,6 +14,7 @@ import {
 } from "@/lib/db";
 import { generateEditorialStoryDraft, type StoryDraftStyle } from "@/lib/storyPrompts";
 import { calculateTotalDistanceKm } from "@/lib/tripAutomation";
+import { TripSubNav } from "./TripSubNav";
 
 export function MemoryBookView({ tripId }: { tripId: string }) {
   const [photos, setPhotos] = useState<MemoryPhoto[]>([]);
@@ -90,6 +91,9 @@ export function MemoryBookView({ tripId }: { tripId: string }) {
 
   return (
     <div className="min-h-dvh bg-[var(--paper-bg)] text-[var(--ink-primary)] print:bg-white print:text-[#2b2a33]">
+      <div className="print:hidden">
+        <TripSubNav tripId={tripId} />
+      </div>
       <header className="sticky top-0 z-20 border-b border-[var(--line-soft)] bg-[var(--paper-card)] px-4 py-3 print:hidden">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2.5">
           <div className="flex items-center gap-2.5">

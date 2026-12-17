@@ -14,6 +14,7 @@ import {
   type TripSettings,
 } from "@/lib/db";
 import { ShareExportPanel } from "./ShareExportPanel";
+import { TripSubNav } from "./TripSubNav";
 
 export function TripSummaryView({ tripId }: { tripId: string }) {
   const router = useRouter();
@@ -62,6 +63,7 @@ export function TripSummaryView({ tripId }: { tripId: string }) {
 
   return (
     <div className="min-h-dvh bg-[var(--paper-bg)]">
+      <TripSubNav tripId={tripId} />
       <div className="mx-auto max-w-2xl px-4 pt-4 pb-3">
         <Link
           href={`/trips/${tripId}`}

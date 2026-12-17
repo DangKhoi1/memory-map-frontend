@@ -207,9 +207,9 @@ export function SettingsView() {
         <div className="mx-auto flex max-w-2xl items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <Link
-              href="/trips"
+              href="/"
               className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--line-soft)] bg-[var(--paper-bg)] hover:bg-[var(--paper-muted)]"
-              aria-label="Quay lại Thư viện"
+              aria-label="Quay lại Trang chủ"
             >
               <ArrowLeft className="h-4 w-4" />
             </Link>
@@ -220,7 +220,46 @@ export function SettingsView() {
       </header>
 
       <main className="mx-auto flex max-w-2xl flex-col gap-4 px-4 py-6 sm:px-6">
-        <section className="rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] p-4">
+        <nav
+          aria-label="Nhóm cài đặt"
+          className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs font-semibold"
+        >
+          {[
+            { href: "#giao-dien", label: "Giao diện" },
+            { href: "#ban-do", label: "Bản đồ" },
+            { href: "#quyen-rieng-tu", label: "Quyền riêng tư" },
+            { href: "#du-lieu", label: "Dữ liệu & Sao lưu" },
+            { href: "#ung-dung", label: "Ứng dụng & Hướng dẫn" },
+          ].map((g) => (
+            <a
+              key={g.href}
+              href={g.href}
+              className="shrink-0 rounded-full border border-[var(--line-soft)] bg-[var(--paper-card)] px-3 py-1.5 text-[var(--ink-secondary)] hover:border-[var(--accent-pine)] hover:text-[var(--ink-primary)]"
+            >
+              {g.label}
+            </a>
+          ))}
+        </nav>
+
+        <section
+          id="giao-dien"
+          className="rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] p-4"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-bold">Giao diện &amp; Ngôn ngữ</h2>
+              <p className="mt-0.5 text-xs text-[var(--ink-muted)]">
+                Chuyển đổi chế độ Sáng / Tối bằng nút ở góc trên; ngôn ngữ chính: Tiếng Việt.
+              </p>
+            </div>
+            <ThemeToggle />
+          </div>
+        </section>
+
+        <section
+          id="ban-do"
+          className="rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] p-4"
+        >
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-sm font-bold">
               <Map className="h-4 w-4 text-[var(--accent-pine)]" />
@@ -476,6 +515,26 @@ export function SettingsView() {
               </div>
             </div>
           )}
+        </section>
+
+        <section
+          id="ung-dung"
+          className="rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] p-4"
+        >
+          <h2 className="text-sm font-bold">Ứng dụng &amp; Hướng dẫn nhanh</h2>
+          <ul className="mt-2 space-y-1.5 text-xs leading-relaxed text-[var(--ink-secondary)]">
+            <li>
+              • <strong>Cấu trúc 3 cấp:</strong> Ngày (dd/mm/yy) → Mục → Địa điểm/Ảnh. Chỉ các điểm
+              cùng ngày và cùng mục mới được nối tuyến.
+            </li>
+            <li>
+              • <strong>Lưu trữ Local-First:</strong> Toàn bộ dữ liệu nằm trên trình duyệt của bạn.
+              Nên xuất file sao lưu JSON định kỳ để tránh mất dữ liệu khi đổi máy.
+            </li>
+            <li>
+              • <strong>Phiên bản:</strong> Memory Map PWA · v1.0 (2026)
+            </li>
+          </ul>
         </section>
 
         {message && (

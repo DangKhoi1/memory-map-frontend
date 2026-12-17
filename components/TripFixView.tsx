@@ -21,6 +21,7 @@ import {
 } from "@/lib/gpxMatcher";
 import { lookupVietnamProvince } from "@/lib/provinces";
 import { JourneyMap } from "./JourneyMap";
+import { TripSubNav } from "./TripSubNav";
 
 export function TripFixView({ tripId }: { tripId: string }) {
   const [photos, setPhotos] = useState<MemoryPhoto[]>([]);
@@ -257,6 +258,8 @@ export function TripFixView({ tripId }: { tripId: string }) {
           Xong
         </Link>
       </header>
+
+      <TripSubNav tripId={tripId} missingCount={missingPhotos.length} />
 
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         <aside className="workspace-sidebar flex min-h-0 flex-col border-b border-[var(--line-soft)] bg-[var(--paper-card)] md:border-r md:border-b-0">

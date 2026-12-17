@@ -83,9 +83,9 @@ export function MemoryCalendarView() {
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <Link
-              href="/trips"
+              href="/"
               className="flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--line-soft)] bg-[var(--paper-bg)] hover:bg-[var(--paper-muted)] sm:h-8 sm:w-8"
-              aria-label="Quay lại Thư viện"
+              aria-label="Quay lại Trang chủ"
             >
               <ArrowLeft className="h-4 w-4" />
             </Link>
