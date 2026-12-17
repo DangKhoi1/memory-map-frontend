@@ -150,25 +150,57 @@ export function MemoryCalendarView() {
               const bucket = dayMap.get(cell.iso);
               const count = bucket?.entries.length ?? 0;
               const isSelected = selectedIso === cell.iso;
+              const thumbEntry = bucket?.entries.find(
+                (e) => e.photo.thumbnailUrl || e.photo.storyUrl
+              );
+              const thumbSrc = thumbEntry
+                ? thumbEntry.photo.thumbnailUrl ?? thumbEntry.photo.storyUrl
+                : null;
 
               return (
                 <button
                   key={cell.iso}
                   type="button"
                   onClick={() => setSelectedIso(cell.iso)}
-                  className={`relative flex aspect-square cursor-pointer flex-col items-center justify-center rounded-xl border text-sm font-semibold tabular-nums transition-colors ${
+                  className={`relative flex aspect-square cursor-pointer flex-col items-center justify-center overflow-hidden rounded-xl border text-sm font-semibold tabular-nums transition-all ${
                     isSelected
-                      ? "border-[var(--accent-pine)] bg-[var(--accent-pine)] text-[var(--on-accent)]"
+                      ? "border-[var(--accent-pine)] ring-2 ring-[var(--accent-pine)]/40 bg-[var(--accent-pine)] text-[var(--on-accent)]"
                       : count > 0
-                        ? "border-[var(--accent-amber)]/40 bg-[var(--accent-amber-bg)]/70 text-[var(--ink-primary)] hover:border-[var(--accent-pine)]"
+                        ? "border-[var(--accent-amber)]/50 bg-[var(--accent-amber-bg)]/70 text-[var(--ink-primary)] hover:border-[var(--accent-pine)]"
                         : "border-transparent bg-[var(--paper-bg)] text-[var(--ink-secondary)] hover:bg-[var(--paper-muted)]"
                   }`}
                 >
-                  <span>{cell.day}</span>
+                  {thumbSrc && (
+                    <>
+                      <img
+                        src={thumbSrc}
+                        alt=""
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+                      />
+                      <span
+                        aria-hidden="true"
+                        className={`pointer-events-none absolute inset-0 ${
+                          isSelected ? "bg-[#1f5f5b]/55" : "bg-black/35"
+                        }`}
+                      />
+                    </>
+                  )}
+                  <span
+                    className={`relative z-10 leading-none ${
+                      thumbSrc ? "text-white drop-shadow" : ""
+                    }`}
+                  >
+                    {cell.day}
+                  </span>
                   {count > 0 && (
                     <span
-                      className={`mt-0.5 text-[10px] font-bold ${
-                        isSelected ? "text-[var(--on-accent)]" : "text-[var(--accent-amber)]"
+                      className={`relative z-10 mt-1 rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none ${
+                        thumbSrc
+                          ? "bg-black/65 text-[#e8b04a]"
+                          : isSelected
+                            ? "text-[var(--on-accent)]"
+                            : "text-[var(--accent-amber)]"
                       }`}
                     >
                       {count}
@@ -204,7 +236,7 @@ export function MemoryCalendarView() {
               </p>
             </div>
           ) : (
-            <div className="mt-3 space-y-2.5">
+            <div key={selectedIso} className="ui-fade-in mt-3 space-y-2.5">
               <p className="text-xs text-[var(--ink-muted)] tabular-nums">
                 {selectedBucket.entries.length} điểm · {selectedBucket.groupCount} mục
               </p>

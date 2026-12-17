@@ -161,7 +161,10 @@ export default function HomePage() {
         </div>
 
         <div className="flex flex-col items-center gap-3.5">
-          <div className="w-full max-w-[340px] overflow-hidden rounded-2xl border border-[var(--line-soft)] bg-[#f6efe3] shadow-sm">
+          <div
+            key={`img-${stepIdx}`}
+            className="ui-fade-in w-full max-w-[340px] overflow-hidden rounded-2xl border border-[var(--line-soft)] bg-[#f6efe3] shadow-sm"
+          >
             <Image
               src={ONBOARDING_STEPS[stepIdx].image}
               alt={ONBOARDING_STEPS[stepIdx].alt}
@@ -173,15 +176,17 @@ export default function HomePage() {
           </div>
 
           <div className="w-full max-w-[340px] rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-bg)] p-3.5">
-            <p className="text-xs font-bold text-[var(--accent-terracotta)]">
-              {ONBOARDING_STEPS[stepIdx].badge}
-            </p>
-            <p className="mt-0.5 text-sm font-bold text-[var(--ink-primary)]">
-              {ONBOARDING_STEPS[stepIdx].title}
-            </p>
-            <p className="mt-1 text-xs leading-relaxed text-[var(--ink-secondary)]">
-              {ONBOARDING_STEPS[stepIdx].description}
-            </p>
+            <div key={`copy-${stepIdx}`} className="ui-fade-in">
+              <p className="text-xs font-bold text-[var(--accent-terracotta)]">
+                {ONBOARDING_STEPS[stepIdx].badge}
+              </p>
+              <p className="mt-0.5 text-sm font-bold text-[var(--ink-primary)]">
+                {ONBOARDING_STEPS[stepIdx].title}
+              </p>
+              <p className="mt-1 text-xs leading-relaxed text-[var(--ink-secondary)]">
+                {ONBOARDING_STEPS[stepIdx].description}
+              </p>
+            </div>
             <div className="mt-3 flex items-center gap-1.5">
               {ONBOARDING_STEPS.map((step, idx) => (
                 <button

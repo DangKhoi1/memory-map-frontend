@@ -846,7 +846,7 @@ export function MemoryWorkspace({ tripId }: { tripId: string }) {
           {moreMenuOpen && (
             <div
               role="menu"
-              className="absolute top-full right-0 z-50 mt-1.5 w-60 rounded-xl border border-[var(--line-soft)] bg-[var(--paper-card)] p-1.5 text-sm shadow-2xl sm:w-56 sm:text-xs"
+              className="ui-pop-in absolute top-full right-0 z-50 mt-1.5 w-60 rounded-xl border border-[var(--line-soft)] bg-[var(--paper-card)] p-1.5 text-sm shadow-2xl sm:w-56 sm:text-xs"
             >
               <div className="flex items-center justify-between px-2.5 py-2 md:hidden">
                 <span className="font-medium text-[var(--ink-secondary)]">Giao diện</span>
@@ -1757,7 +1757,7 @@ export function MemoryWorkspace({ tripId }: { tripId: string }) {
           )}
 
           {(toast || undoDeletedPhoto) && (
-            <div className="absolute top-4 right-14 z-30 flex max-w-[calc(100vw-80px)] items-center gap-2.5 rounded-xl bg-[var(--cinema-toast)] px-3.5 py-2 text-xs font-medium text-[var(--on-accent)] shadow-lg">
+            <div className="ui-pop-in absolute top-4 right-14 z-30 flex max-w-[calc(100vw-80px)] items-center gap-2.5 rounded-xl bg-[var(--cinema-toast)] px-3.5 py-2 text-xs font-medium text-[var(--on-accent)] shadow-lg">
               <span>{toast ?? "Đã xóa điểm khỏi hành trình."}</span>
               {undoDeletedPhoto && (
                 <button

@@ -1042,7 +1042,7 @@ export function JourneyMap({
               left: `${cardPos.x}px`,
               top: `${cardPos.y}px`,
             }}
-            className="absolute z-25 w-[calc(100%-24px)] max-w-[320px] rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] shadow-xl sm:w-[248px]"
+            className="ui-pop-in absolute z-25 w-[calc(100%-24px)] max-w-[320px] rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] shadow-xl sm:w-[248px]"
           >
             <input
               ref={attachPhotoInputRef}
@@ -1261,7 +1261,7 @@ export function JourneyMap({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="flex max-h-[90dvh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] shadow-2xl"
+            className="ui-pop-in flex max-h-[90dvh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] shadow-2xl"
           >
             <div
               onWheel={(e) => {

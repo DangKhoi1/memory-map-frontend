@@ -140,7 +140,7 @@ export function QuickMemoryModal({ trips, onClose, onSaved }: QuickMemoryModalPr
       <form
         onSubmit={(e) => void handleSubmit(e)}
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[92dvh] w-full max-w-md flex-col overflow-hidden rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] text-[var(--ink-primary)] shadow-2xl"
+        className="ui-pop-in flex max-h-[92dvh] w-full max-w-md flex-col overflow-hidden rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] text-[var(--ink-primary)] shadow-2xl"
       >
         <header className="flex items-center justify-between border-b border-[var(--line-soft)] px-4 py-3.5">
           <div className="flex items-center gap-2">
