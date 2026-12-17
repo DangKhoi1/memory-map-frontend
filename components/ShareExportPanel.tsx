@@ -228,9 +228,9 @@ export function ShareExportPanel({
         <header className="flex items-center justify-between border-b border-[var(--line-soft)] px-5 py-4">
           <div className="flex items-center gap-3">
             <img
-              src="/logo.svg"
+              src="/logo.png"
               alt="Logo Bản đồ Ký ức"
-              className="h-9 w-9 shrink-0 rounded-xl shadow-xs"
+              className="h-10 w-10 shrink-0 rounded-xl border border-[var(--line-soft)] bg-white object-contain p-0.5 shadow-xs"
             />
             <div>
               <h2 className="text-lg font-bold">Tổng kết &amp; Chia sẻ hành trình</h2>

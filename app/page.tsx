@@ -91,11 +91,11 @@ export default function HomePage() {
       <div className="flex w-full max-w-4xl items-center justify-between pb-4">
         <div className="flex items-center gap-2.5">
           <Image
-            src="/logo.svg"
+            src="/logo.png"
             alt="Logo Bản đồ Ký ức"
-            width={34}
-            height={34}
-            className="h-8.5 w-8.5 shrink-0 rounded-xl shadow-xs"
+            width={36}
+            height={36}
+            className="h-9 w-9 shrink-0 rounded-xl border border-[var(--line-soft)] bg-white object-contain p-0.5 shadow-xs"
             priority
           />
           <span className="text-base font-bold tracking-tight text-[var(--ink-primary)]">
@@ -107,12 +107,12 @@ export default function HomePage() {
 
       <div className="grid w-full max-w-4xl grid-cols-1 items-center gap-8 rounded-3xl border border-[var(--line-soft)] bg-[var(--paper-card)] p-6 shadow-sm sm:p-10 md:grid-cols-2">
         <div>
-          <div className="h-12 w-12 overflow-hidden rounded-2xl shadow-xs">
+          <div className="h-14 w-14 overflow-hidden rounded-2xl border border-[var(--line-soft)] bg-white p-1 shadow-xs">
             <Image
-              src="/logo.svg"
+              src="/logo.png"
               alt="Logo Bản đồ Ký ức"
-              width={48}
-              height={48}
+              width={56}
+              height={56}
               className="h-full w-full object-contain"
               priority
             />

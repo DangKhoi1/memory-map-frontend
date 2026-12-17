@@ -283,11 +283,11 @@ export function TripsLibrary() {
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2.5">
           <div className="flex min-w-0 items-center gap-2.5">
             <Image
-              src="/logo.svg"
+              src="/logo.png"
               alt="Logo Bản đồ Ký ức"
               width={36}
               height={36}
-              className="h-9 w-9 shrink-0 rounded-xl shadow-xs"
+              className="h-9 w-9 shrink-0 rounded-xl border border-[var(--line-soft)] bg-white object-contain p-0.5 shadow-xs"
               priority
             />
             <div className="min-w-0">
