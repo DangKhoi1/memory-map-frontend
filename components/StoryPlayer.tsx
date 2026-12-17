@@ -173,6 +173,13 @@ export function StoryPlayer({
               {formatDateDDMMYY(current.capturedAtMs)}
               {current.provinceOld ? ` · Trước sáp nhập: ${current.provinceOld}` : ""}
             </p>
+            {current.audioUrl && (
+              <audio
+                controls
+                src={current.audioUrl}
+                className="mt-2 h-8 w-full"
+              />
+            )}
           </div>
 
           <div className="flex items-center justify-between gap-2.5 pt-1">

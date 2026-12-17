@@ -1,6 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.getCaptionSuggestions = getCaptionSuggestions;
+exports.generateEditorialStoryDraft = generateEditorialStoryDraft;
 function getTimeOfDayPhrase(ms) {
     const hour = new Date(ms).getHours();
     if (hour >= 5 && hour < 9)
@@ -48,4 +49,31 @@ function getCaptionSuggestions(params) {
         `Một góc nhìn thật đẹp tại ${locationText}.`,
         `Ghi dấu hành trình qua ${locationText}.`,
     ];
+}
+/**
+ * Tạo bản nháp câu chuyện chỉ từ metadata người dùng đã chọn (không gửi ảnh ra ngoài, không tự bịa sự kiện).
+ */
+function generateEditorialStoryDraft(params) {
+    const { tripTitle, items, style } = params;
+    if (items.length === 0)
+        return "";
+    const uniqueProvinces = Array.from(new Set(items.map((i) => i.provinceNew).filter((p) => Boolean(p))));
+    const placesList = items
+        .map((i) => i.placeName?.trim() || i.caption?.trim())
+        .filter((v) => Boolean(v));
+    const header = style === "journal"
+        ? `Nhật ký ${tripTitle}`
+        : style === "travelogue"
+            ? `Du ký: ${tripTitle}`
+            : `Hồi ức về ${tripTitle}`;
+    const placeLine = placesList.length > 0
+        ? `Các điểm đã đi qua: ${placesList.slice(0, 6).join(" → ")}${placesList.length > 6 ? "…" : ""}.`
+        : `Ghi lại ${items.length} khoảnh khắc trên bản đồ.`;
+    const provLine = uniqueProvinces.length > 0 ? ` Vùng đất: ${uniqueProvinces.join(", ")}.` : "";
+    const closing = style === "nostalgic"
+        ? " Mỗi điểm dừng đều mang một mảnh ký ức riêng để sau này mở lại."
+        : style === "travelogue"
+            ? " Một hành trình gọn gàng theo từng ngày và từng mục riêng biệt."
+            : " Đã lưu lại trọn vẹn theo ngày tháng và tọa độ trên máy.";
+    return `${header} — ${placeLine}${provLine}${closing}`;
 }

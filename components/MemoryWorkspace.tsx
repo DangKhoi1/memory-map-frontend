@@ -111,6 +111,7 @@ export function MemoryWorkspace({ tripId }: { tripId: string }) {
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
   const [confirmDeleteTripOpen, setConfirmDeleteTripOpen] = useState(false);
   const [deletingTrip, setDeletingTrip] = useState(false);
+  const [undoDeletedPhoto, setUndoDeletedPhoto] = useState<MemoryPhoto | null>(null);
   const [sortDirection, setSortDirection] = useState<"asc" | "desc">("asc");
   const [editingDateTime, setEditingDateTime] = useState<
     | { kind: "group"; dayDisplay: string; groupName: string; title: string }
@@ -399,8 +400,22 @@ export function MemoryWorkspace({ tripId }: { tripId: string }) {
   }
 
   async function handleDeletePhoto(photoId: string) {
+    const target = photos.find((p) => p.id === photoId) ?? null;
     await deletePhotoById(photoId);
     await refreshFromDb();
+    if (target) {
+      setUndoDeletedPhoto(target);
+      showToast("Đã xóa điểm khỏi hành trình.");
+    }
+  }
+
+  async function handleUndoDeletePhoto() {
+    if (!undoDeletedPhoto) return;
+    const restoreTarget = undoDeletedPhoto;
+    setUndoDeletedPhoto(null);
+    await savePhotosBatch([restoreTarget]);
+    await refreshFromDb(restoreTarget.id);
+    showToast("Đã khôi phục điểm vừa xóa.");
   }
 
   async function handleMoveInGroup(items: MemoryPhoto[], index: number, direction: -1 | 1) {
@@ -503,6 +518,11 @@ export function MemoryWorkspace({ tripId }: { tripId: string }) {
   async function handleUpdateWeather(photoId: string, weatherLabel: string) {
     setPhotos((prev) => prev.map((p) => (p.id === photoId ? { ...p, weatherLabel } : p)));
     await updatePhotoFields(photoId, { weatherLabel });
+  }
+
+  async function handleUpdateAudio(photoId: string, audioUrl: string | null) {
+    setPhotos((prev) => prev.map((p) => (p.id === photoId ? { ...p, audioUrl } : p)));
+    await updatePhotoFields(photoId, { audioUrl });
   }
 
   async function handleMovePhotoToGroup(
@@ -1024,7 +1044,7 @@ export function MemoryWorkspace({ tripId }: { tripId: string }) {
                   </div>
                 </div>
 
-                <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
+                <div className="flex flex-wrap items-center gap-1.5">
                   <button
                     type="button"
                     onClick={() => setCategoryFilter("all")}
@@ -1139,7 +1159,7 @@ export function MemoryWorkspace({ tripId }: { tripId: string }) {
               setIsDragging(false);
               void importFiles(e.dataTransfer.files);
             }}
-            className={`flex-1 overflow-y-auto px-3.5 py-3 transition-colors ${
+            className={`flex-1 overflow-y-auto overscroll-contain touch-pan-y px-3.5 py-3 transition-colors ${
               sheetState === "collapsed" ? "hidden md:block" : ""
             } ${isDragging ? "bg-[var(--accent-pine-bg)]" : ""}`}
           >
@@ -1703,10 +1723,13 @@ export function MemoryWorkspace({ tripId }: { tripId: string }) {
             onUpdateWeather={(photoId, weatherLabel) => {
               void handleUpdateWeather(photoId, weatherLabel);
             }}
+            onUpdateAudio={(photoId, audioUrl) => {
+              void handleUpdateAudio(photoId, audioUrl);
+            }}
           />
 
           {locatedPhotos.length > 0 && !pinTarget && (
-            <div className="pointer-events-none absolute top-[98px] left-3 z-20 inline-flex items-center gap-2.5 rounded-full border border-[var(--line-soft)] bg-[var(--paper-glass)] px-3.5 py-1.5 text-xs font-medium text-[var(--ink-primary)] shadow-md backdrop-blur-sm tabular-nums sm:top-[58px] sm:left-4">
+            <div className="pointer-events-none absolute top-[98px] left-3 z-20 inline-flex items-center gap-2.5 rounded-full border border-[var(--line-soft)] bg-[var(--paper-card)] px-3.5 py-1.5 text-xs font-medium text-[var(--ink-primary)] shadow-md tabular-nums sm:top-[58px] sm:left-4">
               <span>{hierarchy.length} ngày</span>
               <span className="opacity-35" aria-hidden="true">
                 ·
@@ -1727,15 +1750,24 @@ export function MemoryWorkspace({ tripId }: { tripId: string }) {
             <button
               type="button"
               onClick={() => setPinTarget(null)}
-              className="absolute top-[98px] left-3 z-30 cursor-pointer rounded-full border border-[var(--line-soft)] bg-[var(--paper-glass)] px-4 py-2 text-sm font-semibold text-[var(--ink-primary)] shadow-md backdrop-blur-sm hover:bg-[var(--paper-muted)] sm:top-14 sm:left-1/2 sm:-translate-x-1/2 sm:px-3.5 sm:py-1.5 sm:text-xs"
+              className="absolute top-[98px] left-3 z-30 cursor-pointer rounded-full border border-[var(--line-soft)] bg-[var(--paper-card)] px-4 py-2 text-sm font-semibold text-[var(--ink-primary)] shadow-md hover:bg-[var(--paper-muted)] sm:top-14 sm:left-1/2 sm:-translate-x-1/2 sm:px-3.5 sm:py-1.5 sm:text-xs"
             >
               Hủy gắn vị trí
             </button>
           )}
 
-          {toast && (
-            <div className="pointer-events-none absolute top-4 right-14 z-30 max-w-[calc(100vw-80px)] rounded-xl bg-[var(--cinema-toast)] px-3.5 py-2 text-xs font-medium text-[var(--on-accent)] shadow-lg">
-              {toast}
+          {(toast || undoDeletedPhoto) && (
+            <div className="absolute top-4 right-14 z-30 flex max-w-[calc(100vw-80px)] items-center gap-2.5 rounded-xl bg-[var(--cinema-toast)] px-3.5 py-2 text-xs font-medium text-[var(--on-accent)] shadow-lg">
+              <span>{toast ?? "Đã xóa điểm khỏi hành trình."}</span>
+              {undoDeletedPhoto && (
+                <button
+                  type="button"
+                  onClick={() => void handleUndoDeletePhoto()}
+                  className="shrink-0 cursor-pointer rounded-md bg-[var(--accent-mustard,#e8b04a)] px-2 py-0.5 text-xs font-bold text-[#2b2a33] hover:opacity-90"
+                >
+                  Hoàn tác
+                </button>
+              )}
             </div>
           )}
         </section>

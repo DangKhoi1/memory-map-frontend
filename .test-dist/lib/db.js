@@ -32,6 +32,8 @@ exports.updateGroupDateTime = updateGroupDateTime;
 exports.sortTripPhotosByTime = sortTripPhotosByTime;
 exports.tripRecordToSettings = tripRecordToSettings;
 exports.exportTripBackupPayload = exportTripBackupPayload;
+exports.validateTripBackupPayload = validateTripBackupPayload;
+exports.validateFullLibraryBackupPayload = validateFullLibraryBackupPayload;
 exports.importTripBackupPayload = importTripBackupPayload;
 exports.exportFullLibraryBackup = exportFullLibraryBackup;
 exports.importFullLibraryBackup = importFullLibraryBackup;
@@ -286,7 +288,7 @@ async function createManualPlace(params) {
             : params.storyUrl
                 ? [params.storyUrl]
                 : [],
-        locationSource: "manual",
+        locationSource: params.latitude !== null && params.longitude !== null ? "manual" : "none",
         isStandalone: true,
         provinceNew: params.provinceNew ?? null,
         provinceOld: params.provinceOld ?? null,
@@ -360,8 +362,22 @@ async function exportTripBackupPayload(tripId) {
         photos,
     };
 }
+function validateTripBackupPayload(payload) {
+    if (!payload || typeof payload !== "object")
+        return false;
+    const candidate = payload;
+    return Array.isArray(candidate.photos);
+}
+function validateFullLibraryBackupPayload(payload) {
+    if (!payload || typeof payload !== "object")
+        return false;
+    const candidate = payload;
+    return (candidate.kind === "memory-map-full-library" &&
+        Array.isArray(candidate.trips) &&
+        Array.isArray(candidate.photos));
+}
 async function importTripBackupPayload(tripId, payload) {
-    if (!payload || !Array.isArray(payload.photos)) {
+    if (!validateTripBackupPayload(payload)) {
         throw new Error("File sao lưu không đúng định dạng.");
     }
     await exports.db.transaction("rw", exports.db.photos, exports.db.trips, async () => {
@@ -396,10 +412,7 @@ async function exportFullLibraryBackup() {
     };
 }
 async function importFullLibraryBackup(payload) {
-    if (!payload ||
-        payload.kind !== "memory-map-full-library" ||
-        !Array.isArray(payload.trips) ||
-        !Array.isArray(payload.photos)) {
+    if (!validateFullLibraryBackupPayload(payload)) {
         throw new Error("File sao lưu toàn bộ thư viện không đúng định dạng.");
     }
     await exports.db.transaction("rw", exports.db.trips, exports.db.photos, async () => {

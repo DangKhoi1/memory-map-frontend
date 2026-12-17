@@ -3,6 +3,7 @@
 import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
+  BookOpen,
   Download,
   ExternalLink,
   Eye,
@@ -30,6 +31,8 @@ import {
 } from "@/lib/exportMedia";
 import {
   prepareShareablePhotos,
+  revokeShareLink,
+  saveShareHistoryItem,
   supabaseShareProviderPlaceholder,
 } from "@/lib/shareStorage";
 
@@ -159,6 +162,14 @@ export function ShareExportPanel({
           ? `${window.location.origin}${result.shareUrl}`
           : result.shareUrl;
       setSharedUrl(result.shareUrl);
+      saveShareHistoryItem({
+        slug: result.slug,
+        tripId,
+        tripTitle: settings.tripTitle,
+        shareUrl: result.shareUrl,
+        mode: result.mode,
+        createdAtMs: Date.now(),
+      });
       if (navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(fullUrl).catch(() => {});
       }
@@ -403,6 +414,14 @@ export function ShareExportPanel({
             </button>
           </div>
 
+          <Link
+            href={`/trips/${tripId}/book`}
+            className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[var(--line-soft)] bg-[var(--paper-bg)] px-4 py-3 text-sm font-semibold text-[var(--ink-primary)] transition hover:bg-[var(--paper-muted)] sm:py-2.5 sm:text-xs"
+          >
+            <BookOpen className="h-4 w-4 text-[var(--accent-pine)]" />
+            Xem &amp; Xuất Sách ký ức (PDF A4/A3)
+          </Link>
+
           {!supabaseShareProviderPlaceholder.isConfigured() && (
             <div className="rounded-xl border border-[var(--accent-amber)]/40 bg-[var(--accent-amber-bg)] px-3.5 py-2.5 text-xs leading-relaxed text-[var(--accent-amber)]">
               <strong>Lưu ý chia sẻ:</strong> Chưa cấu hình Supabase trên máy chủ, nên link chia sẻ
@@ -411,19 +430,34 @@ export function ShareExportPanel({
           )}
 
           {sharedUrl && (
-            <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--accent-pine)]/35 bg-[var(--accent-pine-bg)] px-3 py-2 text-xs">
-              <span className="truncate font-medium text-[var(--accent-pine)]">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--accent-pine)]/35 bg-[var(--accent-pine-bg)] px-3 py-2 text-xs">
+              <span className="min-w-0 flex-1 truncate font-medium text-[var(--accent-pine)]">
                 {supabaseShareProviderPlaceholder.isConfigured()
                   ? sharedUrl
                   : `${sharedUrl} (chỉ mở trên máy này)`}
               </span>
-              <Link
-                href={sharedUrl}
-                className="inline-flex shrink-0 items-center gap-1 font-bold text-[var(--accent-pine)] underline underline-offset-2"
-              >
-                Mở xem
-                <ExternalLink className="h-3 w-3" />
-              </Link>
+              <div className="flex shrink-0 items-center gap-2.5">
+                <Link
+                  href={sharedUrl}
+                  className="inline-flex items-center gap-1 font-bold text-[var(--accent-pine)] underline underline-offset-2"
+                >
+                  Mở xem
+                  <ExternalLink className="h-3 w-3" />
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const slug = sharedUrl.replace(/^\/share\//, "");
+                    void revokeShareLink(slug).then(() => {
+                      setSharedUrl(null);
+                      setStatusMessage("Đã thu hồi link chia sẻ.");
+                    });
+                  }}
+                  className="cursor-pointer font-semibold text-[var(--danger)] underline underline-offset-2"
+                >
+                  Thu hồi
+                </button>
+              </div>
             </div>
           )}
 

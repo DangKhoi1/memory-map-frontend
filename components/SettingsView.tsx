@@ -2,13 +2,18 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { ArrowLeft, Download, HardDrive, Map, ShieldCheck, Trash2, Upload } from "lucide-react";
+import { ArrowLeft, Download, ExternalLink, HardDrive, Map, Share2, ShieldCheck, Trash2, Upload } from "lucide-react";
 import {
   db,
   exportFullLibraryBackup,
   importFullLibraryBackup,
   type FullLibraryBackupPayload,
 } from "@/lib/db";
+import {
+  getShareHistory,
+  revokeShareLink,
+  type ShareHistoryItem,
+} from "@/lib/shareStorage";
 import { ThemeToggle } from "./ThemeToggle";
 
 const DEFAULT_MAP_MODE_KEY = "memory-map-default-mode";
@@ -34,9 +39,47 @@ function getBlurKmSnapshot(): number {
   return saved === 0.5 || saved === 1 || saved === 2 ? saved : 1;
 }
 
+function getDaysSinceBackupSnapshot(): number | null {
+  try {
+    const saved = Number(window.localStorage.getItem("memory-map-last-backup-ms") ?? "0");
+    if (saved > 0) {
+      return Math.floor((Date.now() - saved) / (1000 * 60 * 60 * 24));
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
+const EMPTY_SHARE_LINKS: ShareHistoryItem[] = [];
+let cachedShareLinksRaw: string | null = null;
+let cachedShareLinksList: ShareHistoryItem[] = EMPTY_SHARE_LINKS;
+
+function getShareLinksSnapshot(): ShareHistoryItem[] {
+  try {
+    const raw = window.localStorage.getItem("memory-map-share-history");
+    if (raw === cachedShareLinksRaw) return cachedShareLinksList;
+    cachedShareLinksRaw = raw;
+    cachedShareLinksList = raw ? (JSON.parse(raw) as ShareHistoryItem[]) : EMPTY_SHARE_LINKS;
+    return cachedShareLinksList;
+  } catch {
+    return EMPTY_SHARE_LINKS;
+  }
+}
+
 export function SettingsView() {
   const mapMode = useSyncExternalStore(subscribeSettings, getMapModeSnapshot, () => "street" as const);
   const blurKm = useSyncExternalStore(subscribeSettings, getBlurKmSnapshot, () => 1);
+  const daysSinceBackup = useSyncExternalStore(
+    subscribeSettings,
+    getDaysSinceBackupSnapshot,
+    () => null
+  );
+  const shareLinks = useSyncExternalStore(
+    subscribeSettings,
+    getShareLinksSnapshot,
+    () => EMPTY_SHARE_LINKS
+  );
   const [confirmClear, setConfirmClear] = useState(false);
   const [mapSaved, setMapSaved] = useState<string | null>(null);
   const [blurSaved, setBlurSaved] = useState<string | null>(null);
@@ -47,19 +90,7 @@ export function SettingsView() {
     persisted: boolean;
   } | null>(null);
   const [backupBusy, setBackupBusy] = useState(false);
-  const [daysSinceBackup, setDaysSinceBackup] = useState<number | null>(null);
   const restoreInputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    try {
-      const saved = Number(window.localStorage.getItem("memory-map-last-backup-ms") ?? "0");
-      if (saved > 0) {
-        setDaysSinceBackup(Math.floor((Date.now() - saved) / (1000 * 60 * 60 * 24)));
-      }
-    } catch {
-      // ignore
-    }
-  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -114,7 +145,7 @@ export function SettingsView() {
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       try {
         window.localStorage.setItem("memory-map-last-backup-ms", String(Date.now()));
-        setDaysSinceBackup(0);
+        window.dispatchEvent(new Event(SETTINGS_EVENT));
       } catch {
         // ignore
       }
@@ -351,6 +382,56 @@ export function SettingsView() {
             )}
           </div>
         </section>
+
+        {shareLinks.length > 0 && (
+          <section className="rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] p-4">
+            <div className="flex items-center gap-2 text-sm font-bold">
+              <Share2 className="h-4 w-4 text-[var(--accent-pine)]" />
+              Link chia sẻ đã tạo ({shareLinks.length})
+            </div>
+            <p className="mt-1 text-xs text-[var(--ink-muted)]">
+              Bạn có thể mở lại hoặc thu hồi link chia sẻ bất kỳ lúc nào.
+            </p>
+            <div className="mt-3 space-y-2">
+              {shareLinks.map((item) => (
+                <div
+                  key={item.slug}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--line-soft)] bg-[var(--paper-bg)] px-3 py-2 text-xs"
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-semibold text-[var(--ink-primary)]">
+                      {item.tripTitle}
+                    </p>
+                    <p className="truncate text-[11px] text-[var(--ink-muted)]">
+                      {item.shareUrl} · {item.mode === "cloud" ? "Công khai" : "Chỉ máy này"}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <Link
+                      href={item.shareUrl}
+                      className="inline-flex items-center gap-1 rounded-lg border border-[var(--line-soft)] bg-[var(--paper-card)] px-2.5 py-1.5 font-semibold text-[var(--accent-pine)] hover:bg-[var(--paper-muted)]"
+                    >
+                      Mở
+                      <ExternalLink className="h-3 w-3" />
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void revokeShareLink(item.slug).then(() => {
+                          window.dispatchEvent(new Event(SETTINGS_EVENT));
+                          setMessage(`Đã thu hồi link chia sẻ "${item.tripTitle}".`);
+                        });
+                      }}
+                      className="cursor-pointer rounded-lg bg-[var(--danger-bg)] px-2.5 py-1.5 font-semibold text-[var(--danger)] hover:opacity-90"
+                    >
+                      Thu hồi
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
 
         <section className="rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] p-4">
           <div className="flex items-center gap-2 text-sm font-bold text-[var(--danger)]">

@@ -34,6 +34,54 @@ export interface ShareStorageProvider {
 }
 
 const LOCAL_SHARE_PREFIX = "memory-map-shared::";
+const SHARE_HISTORY_KEY = "memory-map-share-history";
+
+export interface ShareHistoryItem {
+  slug: string;
+  tripId: string;
+  tripTitle: string;
+  shareUrl: string;
+  mode: "cloud" | "local";
+  createdAtMs: number;
+}
+
+export function getShareHistory(): ShareHistoryItem[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(SHARE_HISTORY_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed) ? (parsed as ShareHistoryItem[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveShareHistoryItem(item: ShareHistoryItem): void {
+  if (typeof window === "undefined") return;
+  try {
+    const list = getShareHistory().filter((entry) => entry.slug !== item.slug);
+    list.unshift(item);
+    window.localStorage.setItem(SHARE_HISTORY_KEY, JSON.stringify(list.slice(0, 30)));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function removeShareHistoryItem(slug: string): void {
+  if (typeof window === "undefined") return;
+  try {
+    const next = getShareHistory().filter((entry) => entry.slug !== slug);
+    window.localStorage.setItem(SHARE_HISTORY_KEY, JSON.stringify(next));
+  } catch {
+    // ignore
+  }
+}
+
+export async function revokeShareLink(slug: string): Promise<void> {
+  await supabaseShareProviderPlaceholder.deleteTrip(slug);
+  removeShareHistoryItem(slug);
+}
 
 /**
  * Lọc dữ liệu ảnh trước khi xem trước hoặc tải lên link chia sẻ:

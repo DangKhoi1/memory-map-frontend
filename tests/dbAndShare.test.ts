@@ -6,6 +6,8 @@ import {
   formatDateDDMMYY,
   getGroupKey,
   toIsoDate,
+  validateFullLibraryBackupPayload,
+  validateTripBackupPayload,
   type MemoryPhoto,
 } from "../lib/db";
 import { prepareShareablePhotos } from "../lib/shareStorage";
@@ -126,4 +128,26 @@ test("getCaptionSuggestions and describeWmoWeatherCode generate contextual Vietn
   assert.equal(prompts.length, 3);
   assert.ok(prompts[0].includes("Hồ Xuân Hương"));
   assert.ok(prompts[0].includes("buổi chiều"));
+});
+
+test("validateTripBackupPayload and validateFullLibraryBackupPayload guard malformed JSON", () => {
+  assert.equal(validateTripBackupPayload(null), false);
+  assert.equal(validateTripBackupPayload({ photos: "not-array" }), false);
+  assert.equal(validateTripBackupPayload({ version: 2, photos: [makePhoto()] }), true);
+
+  assert.equal(validateFullLibraryBackupPayload(null), false);
+  assert.equal(
+    validateFullLibraryBackupPayload({ kind: "wrong", trips: [], photos: [] }),
+    false
+  );
+  assert.equal(
+    validateFullLibraryBackupPayload({
+      version: 3,
+      kind: "memory-map-full-library",
+      exportedAt: new Date().toISOString(),
+      trips: [],
+      photos: [makePhoto()],
+    }),
+    true
+  );
 });

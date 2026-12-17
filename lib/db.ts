@@ -116,6 +116,7 @@ export interface MemoryPhoto {
   provinceNew?: string | null;
   provinceOld?: string | null;
   weatherLabel?: string | null;
+  audioUrl?: string | null;
   isDuplicate?: boolean;
 }
 
@@ -353,8 +354,8 @@ export async function createManualPlace(params: {
   dateMs?: number;
   category?: PlaceCategory;
   caption?: string;
-  latitude: number;
-  longitude: number;
+  latitude: number | null;
+  longitude: number | null;
   provinceNew?: string | null;
   provinceOld?: string | null;
   thumbnailUrl?: string | null;
@@ -389,7 +390,8 @@ export async function createManualPlace(params: {
         : params.storyUrl
           ? [params.storyUrl]
           : [],
-    locationSource: "manual",
+    locationSource:
+      params.latitude !== null && params.longitude !== null ? "manual" : "none",
     isStandalone: true,
     provinceNew: params.provinceNew ?? null,
     provinceOld: params.provinceOld ?? null,
@@ -500,11 +502,29 @@ export async function exportTripBackupPayload(tripId: string): Promise<BackupPay
   };
 }
 
+export function validateTripBackupPayload(payload: unknown): payload is BackupPayload {
+  if (!payload || typeof payload !== "object") return false;
+  const candidate = payload as Partial<BackupPayload>;
+  return Array.isArray(candidate.photos);
+}
+
+export function validateFullLibraryBackupPayload(
+  payload: unknown
+): payload is FullLibraryBackupPayload {
+  if (!payload || typeof payload !== "object") return false;
+  const candidate = payload as Partial<FullLibraryBackupPayload>;
+  return (
+    candidate.kind === "memory-map-full-library" &&
+    Array.isArray(candidate.trips) &&
+    Array.isArray(candidate.photos)
+  );
+}
+
 export async function importTripBackupPayload(
   tripId: string,
   payload: BackupPayload
 ): Promise<number> {
-  if (!payload || !Array.isArray(payload.photos)) {
+  if (!validateTripBackupPayload(payload)) {
     throw new Error("File sao lưu không đúng định dạng.");
   }
   await db.transaction("rw", db.photos, db.trips, async () => {
@@ -551,12 +571,7 @@ export async function exportFullLibraryBackup(): Promise<FullLibraryBackupPayloa
 export async function importFullLibraryBackup(
   payload: FullLibraryBackupPayload
 ): Promise<{ tripCount: number; photoCount: number }> {
-  if (
-    !payload ||
-    payload.kind !== "memory-map-full-library" ||
-    !Array.isArray(payload.trips) ||
-    !Array.isArray(payload.photos)
-  ) {
+  if (!validateFullLibraryBackupPayload(payload)) {
     throw new Error("File sao lưu toàn bộ thư viện không đúng định dạng.");
   }
 

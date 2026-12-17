@@ -109,3 +109,17 @@ function makePhoto(overrides = {}) {
     strict_1.default.ok(prompts[0].includes("Hồ Xuân Hương"));
     strict_1.default.ok(prompts[0].includes("buổi chiều"));
 });
+(0, node_test_1.default)("validateTripBackupPayload and validateFullLibraryBackupPayload guard malformed JSON", () => {
+    strict_1.default.equal((0, db_1.validateTripBackupPayload)(null), false);
+    strict_1.default.equal((0, db_1.validateTripBackupPayload)({ photos: "not-array" }), false);
+    strict_1.default.equal((0, db_1.validateTripBackupPayload)({ version: 2, photos: [makePhoto()] }), true);
+    strict_1.default.equal((0, db_1.validateFullLibraryBackupPayload)(null), false);
+    strict_1.default.equal((0, db_1.validateFullLibraryBackupPayload)({ kind: "wrong", trips: [], photos: [] }), false);
+    strict_1.default.equal((0, db_1.validateFullLibraryBackupPayload)({
+        version: 3,
+        kind: "memory-map-full-library",
+        exportedAt: new Date().toISOString(),
+        trips: [],
+        photos: [makePhoto()],
+    }), true);
+});

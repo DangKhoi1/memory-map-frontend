@@ -1,9 +1,55 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.supabaseShareProviderPlaceholder = void 0;
+exports.getShareHistory = getShareHistory;
+exports.saveShareHistoryItem = saveShareHistoryItem;
+exports.removeShareHistoryItem = removeShareHistoryItem;
+exports.revokeShareLink = revokeShareLink;
 exports.prepareShareablePhotos = prepareShareablePhotos;
 const tripAutomation_1 = require("./tripAutomation");
 const LOCAL_SHARE_PREFIX = "memory-map-shared::";
+const SHARE_HISTORY_KEY = "memory-map-share-history";
+function getShareHistory() {
+    if (typeof window === "undefined")
+        return [];
+    try {
+        const raw = window.localStorage.getItem(SHARE_HISTORY_KEY);
+        if (!raw)
+            return [];
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed : [];
+    }
+    catch {
+        return [];
+    }
+}
+function saveShareHistoryItem(item) {
+    if (typeof window === "undefined")
+        return;
+    try {
+        const list = getShareHistory().filter((entry) => entry.slug !== item.slug);
+        list.unshift(item);
+        window.localStorage.setItem(SHARE_HISTORY_KEY, JSON.stringify(list.slice(0, 30)));
+    }
+    catch {
+        // ignore storage errors
+    }
+}
+function removeShareHistoryItem(slug) {
+    if (typeof window === "undefined")
+        return;
+    try {
+        const next = getShareHistory().filter((entry) => entry.slug !== slug);
+        window.localStorage.setItem(SHARE_HISTORY_KEY, JSON.stringify(next));
+    }
+    catch {
+        // ignore
+    }
+}
+async function revokeShareLink(slug) {
+    await exports.supabaseShareProviderPlaceholder.deleteTrip(slug);
+    removeShareHistoryItem(slug);
+}
 /**
  * Lọc dữ liệu ảnh trước khi xem trước hoặc tải lên link chia sẻ:
  * - Xóa bỏ hoàn toàn thông tin thiết bị/EXIF thô (camera, fileName gốc).

@@ -15,7 +15,7 @@ const EXIF_PICK_TAGS = [
   "Orientation",
 ];
 
-const MAX_ORIGINAL_BYTES = 8 * 1024 * 1024;
+const MAX_ORIGINAL_BYTES = 25 * 1024 * 1024;
 
 function isHeicFile(file: File): boolean {
   const name = file.name.toLowerCase();
@@ -32,6 +32,7 @@ function isStandardWebImage(file: File): boolean {
   const name = file.name.toLowerCase();
   return (
     file.type === "image/jpeg" ||
+    file.type === "image/jpg" ||
     file.type === "image/png" ||
     file.type === "image/webp" ||
     file.type === "image/gif" ||
@@ -119,10 +120,9 @@ async function createScaledDataUrls(
       return canvas.toDataURL("image/jpeg", quality);
     };
 
-    const thumbnailUrl = renderSize(360, 0.84);
+    const thumbnailUrl = renderSize(480, 0.88);
     const storyUrl =
-      originalUrl ??
-      renderSize(isHeicFile(file) ? Math.max(loaded.width, loaded.height) : 3840, 0.95);
+      originalUrl ?? renderSize(Math.max(loaded.width, loaded.height), 0.98);
     return { thumbnailUrl, storyUrl };
   } catch {
     return { thumbnailUrl: originalUrl, storyUrl: originalUrl };

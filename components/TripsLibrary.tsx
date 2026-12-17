@@ -7,8 +7,10 @@ import { useRouter } from "next/navigation";
 import {
   AlertCircle,
   Calendar,
+  Clock,
   Film,
   History,
+  Hourglass,
   Map as MapIcon,
   MapPin,
   Plus,
@@ -16,6 +18,7 @@ import {
   Settings,
   Sparkles,
   Trash2,
+  Zap,
 } from "lucide-react";
 import {
   createTrip,
@@ -28,6 +31,7 @@ import {
 } from "@/lib/db";
 import { createSampleDalatTrip } from "@/lib/sampleTrip";
 import { calculateTotalDistanceKm } from "@/lib/tripAutomation";
+import { QuickMemoryModal } from "./QuickMemoryModal";
 import { ThemeToggle } from "./ThemeToggle";
 import { TripWizardModal } from "./TripWizardModal";
 
@@ -193,6 +197,7 @@ export function TripsLibrary() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [wizardOpen, setWizardOpen] = useState(false);
+  const [quickMemoryOpen, setQuickMemoryOpen] = useState(false);
   const showIosInstallTip = useSyncExternalStore(
     subscribeIosTip,
     getIosTipSnapshot,
@@ -301,6 +306,22 @@ export function TripsLibrary() {
           <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
             <ThemeToggle />
             <Link
+              href="/calendar"
+              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-[var(--line-soft)] bg-[var(--paper-bg)] px-3 text-sm font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--paper-muted)] sm:h-8 sm:px-2.5 sm:text-xs"
+              title="Lịch ký ức theo tháng và năm"
+            >
+              <Calendar className="h-4 w-4 text-[var(--accent-amber)] sm:h-3.5 sm:w-3.5" />
+              <span className="hidden md:inline">Lịch</span>
+            </Link>
+            <Link
+              href="/timeline"
+              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-[var(--line-soft)] bg-[var(--paper-bg)] px-3 text-sm font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--paper-muted)] sm:h-8 sm:px-2.5 sm:text-xs"
+              title="Dòng thời gian ký ức"
+            >
+              <Clock className="h-4 w-4 text-[var(--accent-pine)] sm:h-3.5 sm:w-3.5" />
+              <span className="hidden md:inline">Dòng thời gian</span>
+            </Link>
+            <Link
               href="/provinces"
               className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-[var(--line-soft)] bg-[var(--paper-bg)] px-3 text-sm font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--paper-muted)] sm:h-8 sm:px-2.5 sm:text-xs"
               title="Bản đồ các tỉnh Việt Nam đã đi qua"
@@ -324,6 +345,15 @@ export function TripsLibrary() {
             >
               <Settings className="h-4 w-4" />
             </Link>
+            <button
+              type="button"
+              onClick={() => setQuickMemoryOpen(true)}
+              className="hidden h-8 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border border-[var(--accent-amber)]/40 bg-[var(--accent-amber-bg)] px-3 text-xs font-semibold text-[var(--accent-amber)] transition-opacity hover:opacity-90 sm:inline-flex"
+              title="Lưu nhanh 1 ký ức mới (< 2 phút)"
+            >
+              <Zap className="h-3.5 w-3.5" />
+              Lưu nhanh
+            </button>
             <button
               type="button"
               disabled={creating}
@@ -384,6 +414,23 @@ export function TripsLibrary() {
               </div>
             )}
 
+            <div className="flex flex-wrap items-center gap-2">
+              <Link
+                href="/places"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--line-soft)] bg-[var(--paper-card)] px-3.5 py-2 text-sm font-semibold text-[var(--ink-primary)] hover:border-[var(--accent-pine)] sm:px-3 sm:py-1.5 sm:text-xs"
+              >
+                <MapPin className="h-4 w-4 text-[var(--accent-pine)] sm:h-3.5 sm:w-3.5" />
+                Những nơi từng đến
+              </Link>
+              <Link
+                href="/capsule"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--line-soft)] bg-[var(--paper-card)] px-3.5 py-2 text-sm font-semibold text-[var(--ink-primary)] hover:border-[var(--accent-amber)] sm:px-3 sm:py-1.5 sm:text-xs"
+              >
+                <Hourglass className="h-4 w-4 text-[var(--accent-amber)] sm:h-3.5 sm:w-3.5" />
+                Hộp thời gian
+              </Link>
+            </div>
+
             {cards.length > 0 && (
               <section className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                 <div className="rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] px-3.5 py-3">
@@ -443,6 +490,23 @@ export function TripsLibrary() {
               </div>
             )}
 
+            <div className="flex flex-wrap items-center gap-2">
+              <Link
+                href="/places"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--line-soft)] bg-[var(--paper-card)] px-3.5 py-2 text-sm font-semibold text-[var(--ink-primary)] hover:border-[var(--accent-pine)] sm:px-3 sm:py-1.5 sm:text-xs"
+              >
+                <MapPin className="h-4 w-4 text-[var(--accent-pine)] sm:h-3.5 sm:w-3.5" />
+                Những nơi từng đến
+              </Link>
+              <Link
+                href="/capsule"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--line-soft)] bg-[var(--paper-card)] px-3.5 py-2 text-sm font-semibold text-[var(--ink-primary)] hover:border-[var(--accent-amber)] sm:px-3 sm:py-1.5 sm:text-xs"
+              >
+                <Hourglass className="h-4 w-4 text-[var(--accent-amber)] sm:h-3.5 sm:w-3.5" />
+                Hộp thời gian
+              </Link>
+            </div>
+
             {overview.onThisDay && (
               <Link
                 href={`/trips/${overview.onThisDay.tripId}`}
@@ -494,15 +558,25 @@ export function TripsLibrary() {
               </section>
             )}
 
-            <button
-              type="button"
-              disabled={creating}
-              onClick={() => setWizardOpen(true)}
-              className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[var(--accent-pine)] px-4 py-3.5 text-base font-semibold text-[var(--on-accent)] transition-opacity hover:opacity-95 disabled:opacity-60 sm:hidden"
-            >
-              <Plus className="h-4 w-4" />
-              Hành trình mới
-            </button>
+            <div className="grid grid-cols-2 gap-2.5 sm:hidden">
+              <button
+                type="button"
+                onClick={() => setQuickMemoryOpen(true)}
+                className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-[var(--accent-amber)]/40 bg-[var(--accent-amber-bg)] px-3 py-3.5 text-base font-semibold text-[var(--accent-amber)]"
+              >
+                <Zap className="h-4 w-4" />
+                Lưu nhanh
+              </button>
+              <button
+                type="button"
+                disabled={creating}
+                onClick={() => setWizardOpen(true)}
+                className="flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-[var(--accent-pine)] px-3 py-3.5 text-base font-semibold text-[var(--on-accent)] transition-opacity hover:opacity-95 disabled:opacity-60"
+              >
+                <Plus className="h-4 w-4" />
+                Hành trình mới
+              </button>
+            </div>
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {cards.map((card) => (
@@ -592,6 +666,23 @@ export function TripsLibrary() {
                 </button>
               </div>
             )}
+
+            <div className="flex flex-wrap items-center gap-2">
+              <Link
+                href="/places"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--line-soft)] bg-[var(--paper-card)] px-3.5 py-2 text-sm font-semibold text-[var(--ink-primary)] hover:border-[var(--accent-pine)] sm:px-3 sm:py-1.5 sm:text-xs"
+              >
+                <MapPin className="h-4 w-4 text-[var(--accent-pine)] sm:h-3.5 sm:w-3.5" />
+                Những nơi từng đến
+              </Link>
+              <Link
+                href="/capsule"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--line-soft)] bg-[var(--paper-card)] px-3.5 py-2 text-sm font-semibold text-[var(--ink-primary)] hover:border-[var(--accent-amber)] sm:px-3 sm:py-1.5 sm:text-xs"
+              >
+                <Hourglass className="h-4 w-4 text-[var(--accent-amber)] sm:h-3.5 sm:w-3.5" />
+                Hộp thời gian
+              </Link>
+            </div>
           </div>
         )}
       </main>
@@ -642,6 +733,16 @@ export function TripsLibrary() {
           onCreated={(tripId) => {
             setWizardOpen(false);
             router.push(`/trips/${tripId}`);
+          }}
+        />
+      )}
+      {quickMemoryOpen && (
+        <QuickMemoryModal
+          trips={cards.map((c) => c.trip)}
+          onClose={() => setQuickMemoryOpen(false)}
+          onSaved={(tripId, photoId) => {
+            setQuickMemoryOpen(false);
+            router.push(`/trips/${tripId}?focus=${encodeURIComponent(photoId)}`);
           }}
         />
       )}

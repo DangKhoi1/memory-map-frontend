@@ -15,9 +15,11 @@ import {
   Layers,
   LocateFixed,
   MapPin,
+  Mic,
   RotateCcw,
   Search,
   Sparkles,
+  Square,
   Star,
   Trash2,
   X,
@@ -40,6 +42,11 @@ import {
 } from "@/lib/vietmapSearch";
 import { getCaptionSuggestions } from "@/lib/storyPrompts";
 import { haversineDistanceKm } from "@/lib/tripAutomation";
+import {
+  isVoiceRecordingSupported,
+  startVoiceRecording,
+  type VoiceRecorderSession,
+} from "@/lib/voiceRecorder";
 import { fetchHistoricalWeather } from "@/lib/weather";
 import { TailwindDropdown } from "./TailwindDropdown";
 
@@ -62,6 +69,7 @@ interface JourneyMapProps {
   onDeleteGalleryPhoto?: (photoId: string, galleryIndex: number) => void;
   onSetCoverPhoto?: (photoId: string, galleryIndex: number) => void;
   onUpdateWeather?: (photoId: string, weatherLabel: string) => void;
+  onUpdateAudio?: (photoId: string, audioUrl: string | null) => void;
 }
 
 const ROUTE_SOURCE_ID = "journey-route-source";
@@ -175,6 +183,7 @@ export function JourneyMap({
   onDeleteGalleryPhoto,
   onSetCoverPhoto,
   onUpdateWeather,
+  onUpdateAudio,
 }: JourneyMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const attachPhotoInputRef = useRef<HTMLInputElement>(null);
@@ -202,6 +211,9 @@ export function JourneyMap({
   const [detailOpenForId, setDetailOpenForId] = useState<string | null>(null);
   const [promptOpenForId, setPromptOpenForId] = useState<string | null>(null);
   const [compareForId, setCompareForId] = useState<string | null>(null);
+  const [recordingForId, setRecordingForId] = useState<string | null>(null);
+  const [voiceError, setVoiceError] = useState<string | null>(null);
+  const voiceSessionRef = useRef<VoiceRecorderSession | null>(null);
   const [compareSplit, setCompareSplit] = useState(50);
   const [zoomView, setZoomView] = useState<{
     key: string;
@@ -861,7 +873,7 @@ export function JourneyMap({
       a.remove();
     };
 
-    if (currentCardImage.startsWith("data:") || currentCardImage.startsWith("blob:")) {
+    if (currentCardImage.startsWith("blob:")) {
       triggerDownload(currentCardImage);
       return;
     }
@@ -872,7 +884,7 @@ export function JourneyMap({
       const blob = await res.blob();
       const objectUrl = URL.createObjectURL(blob);
       triggerDownload(objectUrl);
-      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
     } catch {
       triggerDownload(currentCardImage);
     }
@@ -883,7 +895,7 @@ export function JourneyMap({
       <div ref={containerRef} className="h-full w-full" />
 
       {/* Nút chuyển qua lại giữa Bản đồ bình thường và Bản đồ thực (Vệ tinh) */}
-      <div className="absolute top-3 left-3 z-20 inline-flex items-center gap-1 rounded-xl border border-[var(--line-soft)] bg-[var(--paper-glass)] p-1 shadow-md backdrop-blur-sm sm:top-4 sm:left-4">
+      <div className="absolute top-3 left-3 z-20 inline-flex items-center gap-1 rounded-xl border border-[var(--line-soft)] bg-[var(--paper-card)] p-1 shadow-md sm:top-4 sm:left-4">
         <Layers className="ml-2 h-3.5 w-3.5 text-[var(--ink-muted)]" />
         <button
           type="button"
@@ -912,7 +924,7 @@ export function JourneyMap({
         ref={searchRootRef}
         className="absolute top-[54px] right-12 left-3 z-25 sm:top-4 sm:right-auto sm:left-1/2 sm:w-[270px] sm:-translate-x-1/2 md:w-[320px]"
       >
-        <div className="flex h-9 items-center gap-1.5 rounded-xl border border-[var(--line-soft)] bg-[var(--paper-glass)] px-2.5 shadow-md backdrop-blur-sm focus-within:border-[var(--accent-pine)]">
+        <div className="flex h-9 items-center gap-1.5 rounded-xl border border-[var(--line-soft)] bg-[var(--paper-card)] px-2.5 shadow-md focus-within:border-[var(--accent-pine)]">
           <Search className="h-3.5 w-3.5 shrink-0 text-[var(--ink-muted)]" />
           <input
             id="map-place-search"
@@ -1030,7 +1042,7 @@ export function JourneyMap({
               left: `${cardPos.x}px`,
               top: `${cardPos.y}px`,
             }}
-            className="absolute z-25 w-[calc(100%-24px)] max-w-[320px] rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-glass)] shadow-xl backdrop-blur-[22px] sm:w-[248px]"
+            className="absolute z-25 w-[calc(100%-24px)] max-w-[320px] rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] shadow-xl sm:w-[248px]"
           >
             <input
               ref={attachPhotoInputRef}
@@ -1264,6 +1276,11 @@ export function JourneyMap({
               onPointerDown={(e) => {
                 if (isComparing || activeZoom.scale <= 1 || e.button !== 0) return;
                 if ((e.target as HTMLElement).closest("button")) return;
+                try {
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                } catch {
+                  // ignore if pointer capture is unsupported
+                }
                 panDragRef.current = {
                   active: true,
                   startX: e.clientX,
@@ -1273,7 +1290,7 @@ export function JourneyMap({
                 };
               }}
               onPointerMove={(e) => {
-                if (!panDragRef.current.active) return;
+                if (!panDragRef.current.active || pinchStartRef.current) return;
                 const dx = e.clientX - panDragRef.current.startX;
                 const dy = e.clientY - panDragRef.current.startY;
                 setZoomView({
@@ -1283,14 +1300,29 @@ export function JourneyMap({
                   y: panDragRef.current.originY + dy,
                 });
               }}
-              onPointerUp={() => {
+              onPointerUp={(e) => {
                 panDragRef.current.active = false;
+                try {
+                  if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                    e.currentTarget.releasePointerCapture(e.pointerId);
+                  }
+                } catch {
+                  // ignore
+                }
               }}
-              onPointerCancel={() => {
+              onPointerCancel={(e) => {
                 panDragRef.current.active = false;
+                try {
+                  if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                    e.currentTarget.releasePointerCapture(e.pointerId);
+                  }
+                } catch {
+                  // ignore
+                }
               }}
               onTouchStart={(e) => {
                 if (!isComparing && e.touches.length === 2) {
+                  panDragRef.current.active = false;
                   const dx = e.touches[0].clientX - e.touches[1].clientX;
                   const dy = e.touches[0].clientY - e.touches[1].clientY;
                   pinchStartRef.current = {
@@ -1383,7 +1415,9 @@ export function JourneyMap({
                     style={{
                       transform: `translate3d(${activeZoom.x}px, ${activeZoom.y}px, 0) scale(${activeZoom.scale})`,
                     }}
-                    className="max-h-[65dvh] w-full object-contain transition-transform duration-100 ease-out"
+                    className={`max-h-[65dvh] w-full object-contain ${
+                      activeZoom.scale > 1 ? "" : "transition-transform duration-150 ease-out"
+                    }`}
                   />
 
                   {/* Cụm nút phóng to / thu nhỏ / đặt lại */}
@@ -1599,6 +1633,70 @@ export function JourneyMap({
                   </span>
                 )}
               </div>
+
+              {onUpdateAudio && (
+                <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[var(--line-soft)] pt-3">
+                  {activePhoto.audioUrl ? (
+                    <>
+                      <audio
+                        controls
+                        src={activePhoto.audioUrl}
+                        className="h-9 max-w-full flex-1"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => onUpdateAudio(activePhoto.id, null)}
+                        className="cursor-pointer rounded-lg bg-[var(--danger-bg)] px-2.5 py-1.5 text-xs font-semibold text-[var(--danger)]"
+                      >
+                        Xóa ghi âm
+                      </button>
+                    </>
+                  ) : isVoiceRecordingSupported() ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setVoiceError(null);
+                        if (recordingForId === activePhoto.id && voiceSessionRef.current) {
+                          void voiceSessionRef.current.stop().then((dataUrl) => {
+                            voiceSessionRef.current = null;
+                            setRecordingForId(null);
+                            if (dataUrl) onUpdateAudio(activePhoto.id, dataUrl);
+                          });
+                        } else {
+                          void startVoiceRecording(30_000)
+                            .then((session) => {
+                              voiceSessionRef.current = session;
+                              setRecordingForId(activePhoto.id);
+                            })
+                            .catch(() => {
+                              setVoiceError("Không mở được micro để ghi âm.");
+                            });
+                        }
+                      }}
+                      className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold ${
+                        recordingForId === activePhoto.id
+                          ? "bg-[var(--danger)] text-[var(--on-accent)]"
+                          : "border border-[var(--line-soft)] bg-[var(--paper-bg)] text-[var(--ink-primary)] hover:bg-[var(--paper-muted)]"
+                      }`}
+                    >
+                      {recordingForId === activePhoto.id ? (
+                        <>
+                          <Square className="h-3.5 w-3.5 fill-current" />
+                          Dừng ghi âm (tối đa 30s)
+                        </>
+                      ) : (
+                        <>
+                          <Mic className="h-3.5 w-3.5 text-[var(--accent-terracotta,#d9663b)]" />
+                          Ghi âm kỷ niệm (≤ 30s)
+                        </>
+                      )}
+                    </button>
+                  ) : null}
+                  {voiceError && (
+                    <span className="text-xs text-[var(--danger)]">{voiceError}</span>
+                  )}
+                </div>
+              )}
             </div>
           </div>
         </div>

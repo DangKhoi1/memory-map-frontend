@@ -110,11 +110,11 @@ export function TripSlicerSlider({
                 {/* Nội dung thẻ hành trình */}
                 <div className="relative z-10 flex h-full flex-col justify-between p-4 sm:p-8">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-[#07101f]/55 px-2.5 py-1 text-[11px] font-semibold backdrop-blur-[22px] tabular-nums sm:px-3 sm:text-xs">
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-[#07101f]/85 px-2.5 py-1 text-[11px] font-semibold tabular-nums sm:px-3 sm:text-xs">
                       <Calendar className="h-3.5 w-3.5 text-[var(--accent-amber)]" />
                       {item.dateRange}
                     </span>
-                    <span className="inline-flex items-center gap-1 rounded-full border border-white/20 bg-[#07101f]/55 px-2.5 py-1 text-[11px] font-medium backdrop-blur-[22px] tabular-nums sm:px-3 sm:text-xs">
+                    <span className="inline-flex items-center gap-1 rounded-full border border-white/20 bg-[#07101f]/85 px-2.5 py-1 text-[11px] font-medium tabular-nums sm:px-3 sm:text-xs">
                       <MapPin className="h-3.5 w-3.5 text-emerald-300" />
                       {item.locatedCount} điểm · {item.slideCount} ảnh
                     </span>
