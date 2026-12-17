@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Film } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { SeaAtmosphereCanvas } from "@/components/SeaAtmosphereCanvas";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { TripSlicerSlider, type SlicerTripItem } from "@/components/TripSlicerSlider";
@@ -76,15 +76,21 @@ export default function StoryPickerPage() {
         {!loaded ? (
           <p className="py-12 text-center text-sm text-white/75">Đang tải danh sách hành trình…</p>
         ) : options.length === 0 ? (
-          <div className="mx-auto max-w-md rounded-2xl border border-white/15 bg-[#07101f]/65 p-6 text-center backdrop-blur-[22px]">
-            <Film className="mx-auto h-8 w-8 text-[var(--accent-amber)]" />
-            <h2 className="mt-3 text-sm font-bold">Chưa có hành trình nào</h2>
+          <div className="mx-auto flex max-w-md flex-col items-center rounded-2xl border border-white/15 bg-[#07101f]/65 p-6 text-center backdrop-blur-[22px]">
+            <div className="w-28 overflow-hidden rounded-2xl border border-white/15 bg-[#f6efe3]">
+              <img
+                src="/assets/illustrations/empty-library.jpg"
+                alt="Chưa có hành trình nào"
+                className="aspect-square w-full object-cover"
+              />
+            </div>
+            <h2 className="mt-4 text-base font-bold">Chưa có hành trình nào</h2>
             <p className="mt-1 text-xs text-white/75">
               Hãy tạo hành trình mới hoặc mở chuyến Đà Lạt mẫu trong thư viện trước.
             </p>
             <Link
               href="/trips"
-              className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent-pine)] px-4 py-2 text-xs font-semibold text-[var(--on-accent)]"
+              className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent-pine)] px-4 py-2.5 text-sm font-semibold text-[var(--on-accent)] sm:py-2 sm:text-xs"
             >
               Mở thư viện hành trình
             </Link>

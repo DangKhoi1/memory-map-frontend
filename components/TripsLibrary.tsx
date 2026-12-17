@@ -11,11 +11,9 @@ import {
   History,
   Map as MapIcon,
   MapPin,
-  MoreVertical,
   Plus,
   RotateCcw,
   Settings,
-  Shuffle,
   Sparkles,
   Trash2,
 } from "lucide-react";
@@ -69,20 +67,23 @@ interface LibraryOverview {
   totalPhotos: number;
   totalProvinces: number;
   totalDistanceKm: number;
+  topProvince: string | null;
+  topTripTitle: string | null;
   onThisDay: {
     tripId: string;
     tripTitle: string;
     photo: MemoryPhoto;
     yearsAgo: number;
   } | null;
-  rouletteTargets: Array<{ tripId: string; photoId: string }>;
 }
 
 function buildLibraryOverview(
   libraryData: Array<{ trip: TripRecord; photos: MemoryPhoto[] }>
 ): LibraryOverview {
   const allProvinces = new Set<string>();
-  const rouletteTargets: Array<{ tripId: string; photoId: string }> = [];
+  const provinceCounts = new Map<string, number>();
+  let topTripTitle: string | null = null;
+  let topTripCount = 0;
   let totalPhotos = 0;
   let totalDistanceKm = 0;
   let onThisDay: LibraryOverview["onThisDay"] = null;
@@ -104,8 +105,14 @@ function buildLibraryOverview(
     totalPhotos += active.length;
     totalDistanceKm += calculateTotalDistanceKm(active);
     provinces.forEach((p) => allProvinces.add(p));
-    for (const p of located) {
-      rouletteTargets.push({ tripId: trip.id, photoId: p.id });
+    for (const p of active) {
+      if (p.provinceNew && p.provinceNew !== "Ngoài Việt Nam") {
+        provinceCounts.set(p.provinceNew, (provinceCounts.get(p.provinceNew) ?? 0) + 1);
+      }
+    }
+    if (active.length > topTripCount) {
+      topTripCount = active.length;
+      topTripTitle = trip.title;
     }
 
     if (!onThisDay) {
@@ -150,13 +157,23 @@ function buildLibraryOverview(
     };
   });
 
+  let topProvince: string | null = null;
+  let topProvHits = 0;
+  for (const [prov, count] of provinceCounts.entries()) {
+    if (count > topProvHits) {
+      topProvHits = count;
+      topProvince = prov;
+    }
+  }
+
   return {
     cards,
     totalPhotos,
     totalProvinces: allProvinces.size,
     totalDistanceKm: Math.round(totalDistanceKm * 10) / 10,
+    topProvince,
+    topTripTitle,
     onThisDay,
-    rouletteTargets,
   };
 }
 
@@ -167,15 +184,15 @@ export function TripsLibrary() {
     totalPhotos: 0,
     totalProvinces: 0,
     totalDistanceKm: 0,
+    topProvince: null,
+    topTripTitle: null,
     onThisDay: null,
-    rouletteTargets: [],
   });
   const cards = overview.cards;
   const [isLoaded, setIsLoaded] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [wizardOpen, setWizardOpen] = useState(false);
-  const [cardMenuId, setCardMenuId] = useState<string | null>(null);
   const showIosInstallTip = useSyncExternalStore(
     subscribeIosTip,
     getIosTipSnapshot,
@@ -218,22 +235,6 @@ export function TripsLibrary() {
       cancelled = true;
     };
   }, []);
-
-  useEffect(() => {
-    if (!cardMenuId) return;
-    function onPointerDown() {
-      setCardMenuId(null);
-    }
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") setCardMenuId(null);
-    }
-    document.addEventListener("mousedown", onPointerDown);
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", onPointerDown);
-      window.removeEventListener("keydown", onKeyDown);
-    };
-  }, [cardMenuId]);
 
   useEffect(() => {
     if (!pendingDeleteTrip) return;
@@ -282,11 +283,11 @@ export function TripsLibrary() {
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2.5">
           <div className="flex min-w-0 items-center gap-2.5">
             <Image
-              src="/logo.png"
+              src="/logo.svg"
               alt="Logo Bản đồ Ký ức"
               width={36}
               height={36}
-              className="h-9 w-9 shrink-0 rounded-xl border border-[var(--line-soft)] bg-white object-contain p-0.5 shadow-xs"
+              className="h-9 w-9 shrink-0 rounded-xl shadow-xs"
               priority
             />
             <div className="min-w-0">
@@ -299,42 +300,25 @@ export function TripsLibrary() {
 
           <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
             <ThemeToggle />
-            {overview.rouletteTargets.length > 0 && (
-              <button
-                type="button"
-                onClick={() => {
-                  const list = overview.rouletteTargets;
-                  const pick = list[Math.floor(Math.random() * list.length)];
-                  if (pick) {
-                    router.push(`/trips/${pick.tripId}?focus=${encodeURIComponent(pick.photoId)}`);
-                  }
-                }}
-                className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--line-soft)] bg-[var(--paper-bg)] px-2.5 text-xs font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--paper-muted)]"
-                title="Du hành ngẫu nhiên tới 1 kỷ niệm bất kỳ"
-              >
-                <Shuffle className="h-3.5 w-3.5 text-[var(--accent-amber)]" />
-                <span className="hidden sm:inline">Ngẫu nhiên</span>
-              </button>
-            )}
             <Link
               href="/provinces"
-              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-[var(--line-soft)] bg-[var(--paper-bg)] px-2.5 text-xs font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--paper-muted)]"
+              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-[var(--line-soft)] bg-[var(--paper-bg)] px-3 text-sm font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--paper-muted)] sm:h-8 sm:px-2.5 sm:text-xs"
               title="Bản đồ các tỉnh Việt Nam đã đi qua"
             >
-              <MapIcon className="h-3.5 w-3.5 text-[var(--accent-pine)]" />
+              <MapIcon className="h-4 w-4 text-[var(--accent-pine)] sm:h-3.5 sm:w-3.5" />
               <span className="hidden sm:inline">Bản đồ VN</span>
             </Link>
             <Link
               href="/story"
-              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-[var(--line-soft)] bg-[var(--paper-bg)] px-2.5 text-xs font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--paper-muted)]"
+              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-[var(--line-soft)] bg-[var(--paper-bg)] px-3 text-sm font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--paper-muted)] sm:h-8 sm:px-2.5 sm:text-xs"
               title="Mục kể chuyện hành trình"
             >
-              <Film className="h-3.5 w-3.5 text-[var(--accent-amber)]" />
+              <Film className="h-4 w-4 text-[var(--accent-amber)] sm:h-3.5 sm:w-3.5" />
               <span className="hidden sm:inline">Kể chuyện</span>
             </Link>
             <Link
               href="/settings"
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--line-soft)] bg-[var(--paper-bg)] text-[var(--ink-primary)] transition-colors hover:bg-[var(--paper-muted)]"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--line-soft)] bg-[var(--paper-bg)] text-[var(--ink-primary)] transition-colors hover:bg-[var(--paper-muted)] sm:h-8 sm:w-8"
               title="Cài đặt & Riêng tư"
               aria-label="Cài đặt"
             >
@@ -372,7 +356,7 @@ export function TripsLibrary() {
             <button
               type="button"
               onClick={() => void loadTrips()}
-              className="mt-4 inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[var(--accent-pine)] px-4 py-2 text-xs font-semibold text-[var(--on-accent)]"
+              className="mt-4 inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[var(--accent-pine)] px-4 py-2.5 text-sm font-semibold text-[var(--on-accent)] sm:py-2 sm:text-xs"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               Thử lại
@@ -393,7 +377,7 @@ export function TripsLibrary() {
                     window.localStorage.setItem("memory-map-ios-tip-dismissed", "1");
                     window.dispatchEvent(new Event(IOS_TIP_EVENT));
                   }}
-                  className="shrink-0 cursor-pointer rounded-lg border border-[var(--line-soft)] px-2.5 py-1 font-semibold text-[var(--ink-muted)] hover:bg-[var(--paper-muted)]"
+                  className="shrink-0 cursor-pointer rounded-lg border border-[var(--line-soft)] px-3 py-1.5 text-sm font-semibold text-[var(--ink-muted)] hover:bg-[var(--paper-muted)] sm:px-2.5 sm:py-1 sm:text-xs"
                 >
                   Đã hiểu
                 </button>
@@ -423,13 +407,40 @@ export function TripsLibrary() {
                     {overview.totalProvinces}/34
                   </p>
                 </Link>
-                <div className="rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] px-3.5 py-3">
-                  <p className="text-[11px] font-medium text-[var(--ink-muted)]">Tổng quãng đường</p>
+                <div
+                  className="rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] px-3.5 py-3"
+                  title="Ước tính theo đường thẳng (chim bay) giữa các điểm"
+                >
+                  <p className="text-[11px] font-medium text-[var(--ink-muted)]">
+                    Quãng đường (ước tính)
+                  </p>
                   <p className="mt-0.5 text-lg font-bold text-[var(--accent-amber)] tabular-nums">
                     {overview.totalDistanceKm} km
                   </p>
                 </div>
               </section>
+            )}
+
+            {cards.length > 0 && (overview.topProvince || overview.topTripTitle) && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] px-4 py-2.5 text-xs text-[var(--ink-secondary)]">
+                <span className="font-semibold text-[var(--ink-primary)]">
+                  Tổng kết hành trình:
+                </span>
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                  {overview.topProvince && (
+                    <span>
+                      Ghé nhiều nhất:{" "}
+                      <strong className="text-[var(--accent-pine)]">{overview.topProvince}</strong>
+                    </span>
+                  )}
+                  {overview.topTripTitle && (
+                    <span>
+                      Chuyến nhiều điểm nhất:{" "}
+                      <strong className="text-[var(--ink-primary)]">{overview.topTripTitle}</strong>
+                    </span>
+                  )}
+                </div>
+              </div>
             )}
 
             {overview.onThisDay && (
@@ -463,11 +474,20 @@ export function TripsLibrary() {
             )}
 
             {cards.length === 0 && (
-              <section className="rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] p-5 sm:p-6">
-                <h2 className="text-sm font-bold text-[var(--ink-primary)]">
+              <section className="flex flex-col items-center rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] p-5 text-center sm:p-6">
+                <div className="mb-4 w-36 overflow-hidden rounded-2xl border border-[var(--line-soft)] bg-[#f6efe3]">
+                  <Image
+                    src="/assets/illustrations/empty-library.jpg"
+                    alt="Chưa có hành trình nào"
+                    width={288}
+                    height={288}
+                    className="aspect-square w-full object-cover"
+                  />
+                </div>
+                <h2 className="text-base font-bold text-[var(--ink-primary)]">
                   Chưa có hành trình nào được lưu
                 </h2>
-                <p className="mt-1 text-xs leading-relaxed text-[var(--ink-muted)]">
+                <p className="mt-1.5 max-w-md text-xs leading-relaxed text-[var(--ink-muted)] sm:text-sm">
                   Hãy tạo một hành trình mới để tải ảnh có GPS, tự ghim điểm trên bản đồ, hoặc mở
                   chuyến Đà Lạt mẫu để xem thử cách ghép tuyến theo từng ngày.
                 </p>
@@ -478,7 +498,7 @@ export function TripsLibrary() {
               type="button"
               disabled={creating}
               onClick={() => setWizardOpen(true)}
-              className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[var(--accent-pine)] px-4 py-3 text-sm font-semibold text-[var(--on-accent)] transition-opacity hover:opacity-95 disabled:opacity-60 sm:hidden"
+              className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[var(--accent-pine)] px-4 py-3.5 text-base font-semibold text-[var(--on-accent)] transition-opacity hover:opacity-95 disabled:opacity-60 sm:hidden"
             >
               <Plus className="h-4 w-4" />
               Hành trình mới
@@ -489,68 +509,24 @@ export function TripsLibrary() {
                 <article
                   key={card.trip.id}
                   onClick={() => {
-                    setCardMenuId(null);
                     router.push(`/trips/${card.trip.id}`);
                   }}
-                  className="holo-card group relative flex min-h-[220px] cursor-pointer flex-col overflow-hidden rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] hover:border-[var(--accent-pine)]"
+                  className="holo-card group relative flex min-h-[220px] cursor-pointer flex-col rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] hover:border-[var(--accent-pine)]"
                 >
-                  <div className="relative h-32 w-full bg-[var(--paper-muted)]">
+                  <div className="relative h-32 w-full rounded-t-2xl bg-[var(--paper-muted)]">
                     {card.coverUrl ? (
                       <img
                         src={card.coverUrl}
                         alt={card.trip.title}
-                        className="h-full w-full object-cover"
+                        className="h-full w-full rounded-t-2xl object-cover"
                       />
                     ) : (
-                      <div className="flex h-full items-center justify-center text-xs text-[var(--ink-muted)]">
-                        Chưa có ảnh bìa
-                      </div>
+                      <img
+                        src="/assets/illustrations/default-trip-cover.svg"
+                        alt={card.trip.title}
+                        className="h-full w-full rounded-t-2xl object-cover"
+                      />
                     )}
-
-                    <div
-                      className="absolute top-2.5 right-2.5 z-10"
-                      onClick={(e) => e.stopPropagation()}
-                      onMouseDown={(e) => e.stopPropagation()}
-                    >
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setCardMenuId((prev) => (prev === card.trip.id ? null : card.trip.id))
-                        }
-                        aria-label={`Menu cho ${card.trip.title}`}
-                        aria-expanded={cardMenuId === card.trip.id}
-                        className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-[var(--cinema-toast)] text-[var(--on-accent)] transition-opacity hover:opacity-95"
-                      >
-                        <MoreVertical className="h-4 w-4" />
-                      </button>
-
-                      {cardMenuId === card.trip.id && (
-                        <div
-                          role="menu"
-                          className="absolute top-full right-0 mt-1.5 w-40 rounded-xl border border-[var(--line-soft)] bg-[var(--paper-card)] p-1 text-xs shadow-xl"
-                        >
-                          <Link
-                            href={`/trips/${card.trip.id}/story`}
-                            onClick={() => setCardMenuId(null)}
-                            className="flex items-center gap-2 rounded-lg px-2.5 py-1.5 font-medium text-[var(--ink-primary)] hover:bg-[var(--paper-muted)]"
-                          >
-                            <Film className="h-3.5 w-3.5 text-[var(--accent-amber)]" />
-                            Xem Story
-                          </Link>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              setCardMenuId(null);
-                              requestDeleteTrip(card.trip.id, card.trip.title, e);
-                            }}
-                            className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-left font-semibold text-[var(--danger)] hover:bg-[var(--danger-bg)]"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                            Xóa hành trình
-                          </button>
-                        </div>
-                      )}
-                    </div>
                   </div>
 
                   <div className="flex flex-1 flex-col justify-between p-3.5">
@@ -564,29 +540,58 @@ export function TripsLibrary() {
                       </p>
                     </div>
 
-                    <div className="mt-3 flex items-center justify-between border-t border-[var(--line-soft)] pt-2.5 text-xs text-[var(--ink-secondary)] tabular-nums">
-                      <span className="inline-flex items-center gap-1 font-medium text-[var(--accent-pine)]">
-                        <MapPin className="h-3.5 w-3.5" />
-                        {card.locatedCount}/{card.photoCount} điểm
-                      </span>
-                      <span>{card.provinceCount} tỉnh</span>
+                    <div className="mt-3 flex items-center justify-between gap-2 border-t border-[var(--line-soft)] pt-2.5 text-xs text-[var(--ink-secondary)] tabular-nums">
+                      <div className="flex items-center gap-2.5">
+                        <span className="inline-flex items-center gap-1 font-medium text-[var(--accent-pine)]">
+                          <MapPin className="h-3.5 w-3.5" />
+                          {card.locatedCount}/{card.photoCount} điểm
+                        </span>
+                        <span>{card.provinceCount} tỉnh</span>
+                      </div>
+
+                      <div
+                        className="flex items-center gap-1.5"
+                        onClick={(e) => e.stopPropagation()}
+                        onMouseDown={(e) => e.stopPropagation()}
+                      >
+                        <Link
+                          href={`/trips/${card.trip.id}/story`}
+                          className="inline-flex items-center gap-1 rounded-lg border border-[var(--line-soft)] bg-[var(--paper-bg)] px-2.5 py-1.5 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--paper-muted)]"
+                          title="Xem Story"
+                        >
+                          <Film className="h-3.5 w-3.5 text-[var(--accent-amber)]" />
+                          Story
+                        </Link>
+                        <button
+                          type="button"
+                          onClick={(e) => requestDeleteTrip(card.trip.id, card.trip.title, e)}
+                          className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[var(--danger)]/25 bg-[var(--danger-bg)] px-2.5 py-1.5 text-xs font-semibold text-[var(--danger)] hover:opacity-90"
+                          title="Xóa hành trình"
+                          aria-label={`Xóa hành trình ${card.trip.title}`}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          Xóa
+                        </button>
+                      </div>
                     </div>
                   </div>
                 </article>
               ))}
             </div>
 
-            <div className="flex justify-center pt-2">
-              <button
-                type="button"
-                disabled={creating}
-                onClick={() => void handleCreateSampleTrip()}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[var(--line-soft)] bg-[var(--paper-card)] px-4 py-2 text-xs font-semibold text-[var(--ink-secondary)] transition-colors hover:bg-[var(--paper-muted)] hover:text-[var(--ink-primary)] disabled:opacity-50"
-              >
-                <Sparkles className="h-3.5 w-3.5 text-[var(--accent-amber)]" />
-                Thêm chuyến Đà Lạt mẫu để xem thử
-              </button>
-            </div>
+            {cards.length === 0 && (
+              <div className="flex justify-center pt-2">
+                <button
+                  type="button"
+                  disabled={creating}
+                  onClick={() => void handleCreateSampleTrip()}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[var(--line-soft)] bg-[var(--paper-card)] px-4 py-2.5 text-sm font-semibold text-[var(--ink-secondary)] transition-colors hover:bg-[var(--paper-muted)] hover:text-[var(--ink-primary)] disabled:opacity-50 sm:py-2 sm:text-xs"
+                >
+                  <Sparkles className="h-3.5 w-3.5 text-[var(--accent-amber)]" />
+                  Thêm chuyến Đà Lạt mẫu để xem thử
+                </button>
+              </div>
+            )}
           </div>
         )}
       </main>
@@ -615,7 +620,7 @@ export function TripsLibrary() {
                 type="button"
                 disabled={deletingTrip}
                 onClick={() => setPendingDeleteTrip(null)}
-                className="cursor-pointer rounded-xl border border-[var(--line-soft)] bg-[var(--paper-bg)] px-3.5 py-2 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--paper-muted)] disabled:opacity-50"
+                className="cursor-pointer rounded-xl border border-[var(--line-soft)] bg-[var(--paper-bg)] px-4 py-2.5 text-sm font-semibold text-[var(--ink-primary)] hover:bg-[var(--paper-muted)] disabled:opacity-50 sm:px-3.5 sm:py-2 sm:text-xs"
               >
                 Hủy
               </button>
@@ -623,7 +628,7 @@ export function TripsLibrary() {
                 type="button"
                 disabled={deletingTrip}
                 onClick={() => void confirmDeleteTrip()}
-                className="cursor-pointer rounded-xl bg-[var(--danger)] px-3.5 py-2 text-xs font-semibold text-[var(--on-accent)] disabled:opacity-50"
+                className="cursor-pointer rounded-xl bg-[var(--danger)] px-4 py-2.5 text-sm font-semibold text-[var(--on-accent)] disabled:opacity-50 sm:px-3.5 sm:py-2 sm:text-xs"
               >
                 {deletingTrip ? "Đang xóa…" : "Xóa hành trình"}
               </button>

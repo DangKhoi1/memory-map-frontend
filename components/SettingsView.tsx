@@ -47,7 +47,19 @@ export function SettingsView() {
     persisted: boolean;
   } | null>(null);
   const [backupBusy, setBackupBusy] = useState(false);
+  const [daysSinceBackup, setDaysSinceBackup] = useState<number | null>(null);
   const restoreInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    try {
+      const saved = Number(window.localStorage.getItem("memory-map-last-backup-ms") ?? "0");
+      if (saved > 0) {
+        setDaysSinceBackup(Math.floor((Date.now() - saved) / (1000 * 60 * 60 * 24)));
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -100,6 +112,12 @@ export function SettingsView() {
       a.click();
       a.remove();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      try {
+        window.localStorage.setItem("memory-map-last-backup-ms", String(Date.now()));
+        setDaysSinceBackup(0);
+      } catch {
+        // ignore
+      }
       setMessage(
         `Đã xuất sao lưu ${payload.trips.length} hành trình (${payload.photos.length} mục/ảnh).`
       );
@@ -190,7 +208,7 @@ export function SettingsView() {
             <button
               type="button"
               onClick={() => handleChangeMapMode("street")}
-              className={`cursor-pointer rounded-xl px-4 py-2 text-xs font-semibold ${
+              className={`cursor-pointer rounded-xl px-4 py-2.5 text-sm font-semibold sm:py-2 sm:text-xs ${
                 mapMode === "street"
                   ? "bg-[var(--accent-pine)] text-[var(--on-accent)]"
                   : "border border-[var(--line-soft)] bg-[var(--paper-bg)] text-[var(--ink-secondary)]"
@@ -201,7 +219,7 @@ export function SettingsView() {
             <button
               type="button"
               onClick={() => handleChangeMapMode("satellite")}
-              className={`cursor-pointer rounded-xl px-4 py-2 text-xs font-semibold ${
+              className={`cursor-pointer rounded-xl px-4 py-2.5 text-sm font-semibold sm:py-2 sm:text-xs ${
                 mapMode === "satellite"
                   ? "bg-[var(--accent-pine)] text-[var(--on-accent)]"
                   : "border border-[var(--line-soft)] bg-[var(--paper-bg)] text-[var(--ink-secondary)]"
@@ -233,7 +251,7 @@ export function SettingsView() {
                 key={km}
                 type="button"
                 onClick={() => void handleChangeBlurKm(km)}
-                className={`cursor-pointer rounded-xl px-4 py-2 text-xs font-semibold tabular-nums ${
+                className={`cursor-pointer rounded-xl px-4 py-2.5 text-sm font-semibold tabular-nums sm:py-2 sm:text-xs ${
                   blurKm === km
                     ? "bg-[var(--accent-pine)] text-[var(--on-accent)]"
                     : "border border-[var(--line-soft)] bg-[var(--paper-bg)] text-[var(--ink-secondary)]"
@@ -261,6 +279,40 @@ export function SettingsView() {
             Xuất toàn bộ hành trình và ảnh ra 1 file JSON để chuyển sang máy mới hoặc phòng khi mất
             dữ liệu trình duyệt.
           </p>
+          {storageInfo && storageInfo.quotaMb > 0 && (() => {
+            const pct = Math.min(100, Math.round((storageInfo.usedMb / storageInfo.quotaMb) * 100));
+            const isHigh = pct >= 70;
+            return (
+              <div className="mt-3 rounded-xl border border-[var(--line-soft)] bg-[var(--paper-bg)] p-3">
+                <div className="flex items-center justify-between text-xs font-medium tabular-nums">
+                  <span className="text-[var(--ink-secondary)]">
+                    Dung lượng trình duyệt ({storageInfo.usedMb} / {storageInfo.quotaMb} MB)
+                  </span>
+                  <span className={isHigh ? "font-bold text-[var(--danger)]" : "text-[var(--accent-pine)]"}>
+                    {pct}%
+                  </span>
+                </div>
+                <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-[var(--paper-muted)]">
+                  <div
+                    className={`h-full rounded-full transition-all ${
+                      isHigh ? "bg-[var(--danger)]" : "bg-[var(--accent-pine)]"
+                    }`}
+                    style={{ width: `${Math.max(2, pct)}%` }}
+                  />
+                </div>
+                {isHigh && (
+                  <p className="mt-1.5 text-xs font-semibold text-[var(--danger)]">
+                    Bộ nhớ trình duyệt đã vượt 70%. Bạn nên sao lưu JSON và xóa bớt chuyến cũ.
+                  </p>
+                )}
+              </div>
+            );
+          })()}
+          {daysSinceBackup !== null && daysSinceBackup >= 30 && (
+            <p className="mt-2.5 rounded-xl bg-[var(--accent-amber-bg)] px-3 py-2 text-xs font-medium text-[var(--accent-amber)]">
+              Đã {daysSinceBackup} ngày kể từ lần sao lưu cuối. Nên xuất file JSON mới để bảo vệ dữ liệu.
+            </p>
+          )}
           <input
             ref={restoreInputRef}
             type="file"
@@ -273,27 +325,27 @@ export function SettingsView() {
               type="button"
               disabled={backupBusy}
               onClick={() => void handleExportAll()}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[var(--accent-pine)] px-3.5 py-2 text-xs font-semibold text-[var(--on-accent)] hover:opacity-95 disabled:opacity-50"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[var(--accent-pine)] px-4 py-2.5 text-sm font-semibold text-[var(--on-accent)] hover:opacity-95 disabled:opacity-50 sm:px-3.5 sm:py-2 sm:text-xs"
             >
-              <Download className="h-3.5 w-3.5" />
+              <Download className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
               Sao lưu toàn bộ (.json)
             </button>
             <button
               type="button"
               disabled={backupBusy}
               onClick={() => restoreInputRef.current?.click()}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[var(--line-soft)] bg-[var(--paper-bg)] px-3.5 py-2 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--paper-muted)] disabled:opacity-50"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[var(--line-soft)] bg-[var(--paper-bg)] px-4 py-2.5 text-sm font-semibold text-[var(--ink-primary)] hover:bg-[var(--paper-muted)] disabled:opacity-50 sm:px-3.5 sm:py-2 sm:text-xs"
             >
-              <Upload className="h-3.5 w-3.5 text-[var(--accent-pine)]" />
+              <Upload className="h-4 w-4 text-[var(--accent-pine)] sm:h-3.5 sm:w-3.5" />
               Khôi phục từ file
             </button>
             {storageInfo && !storageInfo.persisted && (
               <button
                 type="button"
                 onClick={() => void handleRequestPersist()}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[var(--line-soft)] bg-[var(--paper-bg)] px-3.5 py-2 text-xs font-semibold text-[var(--ink-secondary)] hover:bg-[var(--paper-muted)]"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[var(--line-soft)] bg-[var(--paper-bg)] px-4 py-2.5 text-sm font-semibold text-[var(--ink-secondary)] hover:bg-[var(--paper-muted)] sm:px-3.5 sm:py-2 sm:text-xs"
               >
-                <ShieldCheck className="h-3.5 w-3.5 text-[var(--accent-amber)]" />
+                <ShieldCheck className="h-4 w-4 text-[var(--accent-amber)] sm:h-3.5 sm:w-3.5" />
                 Bảo vệ dữ liệu máy
               </button>
             )}
@@ -312,7 +364,7 @@ export function SettingsView() {
             <button
               type="button"
               onClick={() => setConfirmClear(true)}
-              className="mt-3 cursor-pointer rounded-xl bg-[var(--danger-bg)] px-4 py-2 text-xs font-semibold text-[var(--danger)]"
+              className="mt-3 cursor-pointer rounded-xl bg-[var(--danger-bg)] px-4 py-2.5 text-sm font-semibold text-[var(--danger)] sm:py-2 sm:text-xs"
             >
               Xóa tất cả dữ liệu
             </button>
@@ -329,14 +381,14 @@ export function SettingsView() {
                 <button
                   type="button"
                   onClick={() => setConfirmClear(false)}
-                  className="cursor-pointer rounded-lg border border-[var(--line-soft)] bg-[var(--paper-card)] px-3 py-1.5 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--paper-muted)]"
+                  className="cursor-pointer rounded-lg border border-[var(--line-soft)] bg-[var(--paper-card)] px-3.5 py-2 text-sm font-semibold text-[var(--ink-primary)] hover:bg-[var(--paper-muted)] sm:px-3 sm:py-1.5 sm:text-xs"
                 >
                   Hủy
                 </button>
                 <button
                   type="button"
                   onClick={() => void handleConfirmWipeAllData()}
-                  className="cursor-pointer rounded-lg bg-[var(--danger)] px-3 py-1.5 text-xs font-semibold text-[var(--on-accent)]"
+                  className="cursor-pointer rounded-lg bg-[var(--danger)] px-3.5 py-2 text-sm font-semibold text-[var(--on-accent)] sm:px-3 sm:py-1.5 sm:text-xs"
                 >
                   Xác nhận xóa hết
                 </button>

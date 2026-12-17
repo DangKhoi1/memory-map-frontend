@@ -65,7 +65,7 @@ export function TripSummaryView({ tripId }: { tripId: string }) {
       <div className="mx-auto max-w-2xl px-4 pt-4 pb-3">
         <Link
           href={`/trips/${tripId}`}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line-soft)] bg-[var(--paper-card)] px-3 py-1.5 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--paper-muted)]"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line-soft)] bg-[var(--paper-card)] px-3.5 py-2 text-sm font-semibold text-[var(--ink-primary)] hover:bg-[var(--paper-muted)] sm:px-3 sm:py-1.5 sm:text-xs"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
           Quay lại bản đồ

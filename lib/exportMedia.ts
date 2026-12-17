@@ -96,18 +96,38 @@ export async function exportSummaryCardPng(params: {
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Trình duyệt không hỗ trợ Canvas 2D.");
 
-  // Nền giấy ấm
-  ctx.fillStyle = "#faf7f2";
+  // Nền giấy ấm + họa tiết đồng mức & tuyến chấm nhẹ nhàng
+  ctx.fillStyle = "#f6efe3";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
+  ctx.save();
+  ctx.strokeStyle = "rgba(31, 95, 91, 0.08)";
+  ctx.lineWidth = 2;
+  for (let r = 140; r <= 420; r += 56) {
+    ctx.beginPath();
+    ctx.ellipse(980, 140, r, r * 0.72, -0.35, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(120, 1210, r * 0.9, r * 0.65, 0.25, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.setLineDash([8, 10]);
+  ctx.strokeStyle = "rgba(217, 102, 59, 0.16)";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(70, 180);
+  ctx.bezierCurveTo(340, 90, 720, 260, 1010, 160);
+  ctx.stroke();
+  ctx.restore();
+
   // Khung viền tinh tế
-  ctx.strokeStyle = "#e7e0d4";
+  ctx.strokeStyle = "#e2d6c3";
   ctx.lineWidth = 3;
   drawRoundedRect(ctx, 40, 40, 1000, 1270, 28);
   ctx.stroke();
 
   // Tiêu đề hành trình
-  ctx.fillStyle = "#1c1917";
+  ctx.fillStyle = "#2b2a33";
   ctx.font = "700 48px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
   ctx.fillText(tripTitle.slice(0, 32), 84, 132);
 
@@ -118,7 +138,7 @@ export async function exportSummaryCardPng(params: {
   // 3 ô chỉ số
   const metricCards = [
     { label: "Tỉnh đã đi", value: String(stats.provinceCount) },
-    { label: "Quãng đường", value: `${stats.totalDistanceKm} km` },
+    { label: "Quãng đường (ước tính)", value: `${stats.totalDistanceKm} km` },
     { label: "Điểm kỷ niệm", value: String(stats.stopCount) },
   ];
 
@@ -133,7 +153,7 @@ export async function exportSummaryCardPng(params: {
     ctx.font = "500 22px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
     ctx.fillText(m.label, x + 24, y + 48);
 
-    ctx.fillStyle = i === 0 ? "#1b4332" : "#1c1917";
+    ctx.fillStyle = i === 0 ? "#1f5f5b" : "#2b2a33";
     ctx.font = "700 44px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
     ctx.fillText(m.value, x + 24, y + 106);
   });
@@ -178,7 +198,7 @@ export async function exportSummaryCardPng(params: {
     const points = geo.map((g) => project(g.latitude, g.longitude));
 
     // Vẽ đường nối nét liền mảnh
-    ctx.strokeStyle = "#b45309";
+    ctx.strokeStyle = "#d9663b";
     ctx.lineWidth = 4;
     ctx.lineJoin = "round";
     ctx.lineCap = "round";
@@ -191,7 +211,7 @@ export async function exportSummaryCardPng(params: {
 
     // Vẽ các điểm dừng
     points.forEach((pt, idx) => {
-      ctx.fillStyle = idx === 0 || idx === points.length - 1 ? "#b45309" : "#1b4332";
+      ctx.fillStyle = idx === 0 || idx === points.length - 1 ? "#d9663b" : "#1f5f5b";
       ctx.beginPath();
       ctx.arc(pt.x, pt.y, 11, 0, Math.PI * 2);
       ctx.fill();
@@ -206,7 +226,7 @@ export async function exportSummaryCardPng(params: {
   }
 
   // Danh sách các tỉnh đã đi
-  ctx.fillStyle = "#1c1917";
+  ctx.fillStyle = "#2b2a33";
   ctx.font = "700 28px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
   ctx.fillText("Các tỉnh thành đã ghé qua", 84, 940);
 
@@ -224,7 +244,7 @@ export async function exportSummaryCardPng(params: {
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    ctx.fillStyle = "#1b4332";
+    ctx.fillStyle = "#1f5f5b";
     ctx.font = "700 22px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
     drawFittedText(ctx, p.provinceNew, x + 20, y + 30, 404);
 
@@ -282,6 +302,8 @@ export async function exportStoryVideo9x16(params: {
   if (!ctx) throw new Error("Không khởi tạo được Canvas 2D.");
 
   const mimeCandidates = [
+    "video/mp4;codecs=avc1.42E01E,mp4a.40.2",
+    "video/mp4;codecs=avc1.42E01E",
     "video/mp4;codecs=avc1",
     "video/mp4",
     "video/webm;codecs=vp9",
@@ -430,12 +452,12 @@ export async function exportStoryVideo9x16(params: {
     ctx.fillStyle = "rgba(255,255,255,0.2)";
     drawRoundedRect(ctx, 28, 46, 664, 6, 3);
     ctx.fill();
-    ctx.fillStyle = "#f59e0b";
+    ctx.fillStyle = "#e8b04a";
     drawRoundedRect(ctx, 28, 46, 664 * ((frame + 1) / TOTAL_FRAMES), 6, 3);
     ctx.fill();
 
     // Tiêu đề & Tỉnh thành
-    ctx.fillStyle = "#faf7f2";
+    ctx.fillStyle = "#f6efe3";
     ctx.font = "700 28px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
     ctx.fillText(tripTitle.slice(0, 34), 32, 102);
 
@@ -444,11 +466,11 @@ export async function exportStoryVideo9x16(params: {
       ? `${slide.provinceNew}${slide.provinceOld ? ` (${slide.provinceOld})` : ""}`
       : slide.dayKey;
 
-    ctx.fillStyle = "#f59e0b";
+    ctx.fillStyle = "#e8b04a";
     ctx.font = "600 22px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
     ctx.fillText(provLabel.slice(0, 44), 32, 1120);
 
-    ctx.fillStyle = "#faf7f2";
+    ctx.fillStyle = "#f6efe3";
     ctx.font = "600 26px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
     const captionText = (slide.caption?.trim() || slide.fileName).slice(0, 42);
     ctx.fillText(captionText, 32, 1164);

@@ -94,23 +94,14 @@ export function TripSlicerSlider({
                         height: `${100 / SLICE_COUNT + 0.6}%`,
                       }}
                     >
-                      {item.coverUrl ? (
-                        <img
-                          src={item.coverUrl}
-                          alt=""
-                          className="h-[500%] w-full max-w-none object-cover"
-                          style={{
-                            transform: `translateY(-${sliceIdx * 20}%)`,
-                          }}
-                        />
-                      ) : (
-                        <div
-                          className="h-[500%] w-full bg-gradient-to-br from-[#13293d] via-[#1d5c48] to-[#0b1324]"
-                          style={{
-                            transform: `translateY(-${sliceIdx * 20}%)`,
-                          }}
-                        />
-                      )}
+                      <img
+                        src={item.coverUrl ?? "/assets/illustrations/default-trip-cover.svg"}
+                        alt=""
+                        className="h-[500%] w-full max-w-none object-cover"
+                        style={{
+                          transform: `translateY(-${sliceIdx * 20}%)`,
+                        }}
+                      />
                     </div>
                   ))}
                   <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#050a14]/92 via-[#050a14]/30 to-transparent" />

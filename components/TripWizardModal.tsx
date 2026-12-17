@@ -158,7 +158,7 @@ export function TripWizardModal({ onClose, onCreated }: TripWizardModalProps) {
                   setTripTitle(`Hành trình ${formatDateDDMMYY(Date.now())}`);
                   setStep(3);
                 }}
-                className="cursor-pointer text-xs font-semibold text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
+                className="cursor-pointer py-1 text-sm font-semibold text-[var(--ink-muted)] hover:text-[var(--ink-primary)] sm:py-0 sm:text-xs"
               >
                 Bỏ qua, tự ghim điểm sau →
               </button>
@@ -201,14 +201,14 @@ export function TripWizardModal({ onClose, onCreated }: TripWizardModalProps) {
               <button
                 type="button"
                 onClick={() => setStep(1)}
-                className="cursor-pointer rounded-xl border border-[var(--line-soft)] px-3.5 py-2 text-xs font-semibold hover:bg-[var(--paper-muted)]"
+                className="cursor-pointer rounded-xl border border-[var(--line-soft)] px-4 py-2.5 text-sm font-semibold hover:bg-[var(--paper-muted)] sm:px-3.5 sm:py-2 sm:text-xs"
               >
                 Chọn lại ảnh
               </button>
               <button
                 type="button"
                 onClick={() => setStep(3)}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[var(--accent-pine)] px-4 py-2 text-xs font-semibold text-[var(--on-accent)]"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[var(--accent-pine)] px-4 py-2.5 text-sm font-semibold text-[var(--on-accent)] sm:py-2 sm:text-xs"
               >
                 Tiếp tục
                 <ArrowRight className="h-3.5 w-3.5" />
@@ -242,7 +242,7 @@ export function TripWizardModal({ onClose, onCreated }: TripWizardModalProps) {
                 type="button"
                 disabled={saving}
                 onClick={() => setStep(photos.length > 0 ? 2 : 1)}
-                className="cursor-pointer rounded-xl border border-[var(--line-soft)] px-3.5 py-2 text-xs font-semibold hover:bg-[var(--paper-muted)]"
+                className="cursor-pointer rounded-xl border border-[var(--line-soft)] px-4 py-2.5 text-sm font-semibold hover:bg-[var(--paper-muted)] sm:px-3.5 sm:py-2 sm:text-xs"
               >
                 Quay lại
               </button>
@@ -250,7 +250,7 @@ export function TripWizardModal({ onClose, onCreated }: TripWizardModalProps) {
                 type="button"
                 disabled={saving}
                 onClick={() => void handleFinish()}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[var(--accent-pine)] px-4 py-2 text-xs font-semibold text-[var(--on-accent)] disabled:opacity-60"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[var(--accent-pine)] px-4 py-2.5 text-sm font-semibold text-[var(--on-accent)] disabled:opacity-60 sm:py-2 sm:text-xs"
               >
                 <CheckCircle2 className="h-3.5 w-3.5" />
                 {saving ? "Đang tạo…" : "Mở bản đồ hành trình"}

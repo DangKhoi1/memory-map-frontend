@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" fill="none">
+  <rect width="800" height="450" fill="#F6EFE3"/>
+  <!-- Subtle contour lines -->
+  <ellipse cx="140" cy="80" rx="190" ry="110" stroke="#1F5F5B" stroke-opacity="0.1" stroke-width="2"/>
+  <ellipse cx="140" cy="80" rx="135" ry="75" stroke="#1F5F5B" stroke-opacity="0.1" stroke-width="2"/>
+  <ellipse cx="690" cy="95" rx="160" ry="95" stroke="#D9663B" stroke-opacity="0.12" stroke-width="2"/>
+  <!-- Sun -->
+  <circle cx="615" cy="115" r="46" fill="#E8B04A" stroke="#2B2A33" stroke-width="2.5"/>
+  <!-- Distant mountains -->
+  <path d="M0 305 Q120 200 255 270 T530 235 T800 285 L800 450 L0 450 Z" fill="#1F5F5B" fill-opacity="0.22" stroke="#2B2A33" stroke-width="2.5" stroke-linejoin="round"/>
+  <!-- Mid rolling hills & terraces -->
+  <path d="M0 335 Q180 265 360 320 T720 295 L800 315 L800 450 L0 450 Z" fill="#1F5F5B" stroke="#2B2A33" stroke-width="2.5" stroke-linejoin="round"/>
+  <!-- Foreground warm hill -->
+  <path d="M0 385 Q240 330 490 380 T800 355 L800 450 L0 450 Z" fill="#D9663B" fill-opacity="0.88" stroke="#2B2A33" stroke-width="2.5" stroke-linejoin="round"/>
+  <!-- Winding dotted travel route -->
+  <path d="M165 355 C260 310, 340 375, 445 320 C520 280, 575 305, 640 255" stroke="#F6EFE3" stroke-width="4.5" stroke-linecap="round" stroke-dasharray="10 12"/>
+  <path d="M165 355 C260 310, 340 375, 445 320 C520 280, 575 305, 640 255" stroke="#2B2A33" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="10 12"/>
+  <!-- Pin 1 -->
+  <path d="M165 350 C165 350 148 328 148 316 A17 17 0 1 1 182 316 C182 328 165 350 165 350 Z" fill="#E8B04A" stroke="#2B2A33" stroke-width="2.5"/>
+  <circle cx="165" cy="316" r="6" fill="#2B2A33"/>
+  <!-- Pin 2 -->
+  <path d="M640 250 C640 250 621 224 621 210 A19 19 0 1 1 659 210 C659 224 640 250 640 250 Z" fill="#D9663B" stroke="#2B2A33" stroke-width="2.5"/>
+  <circle cx="640" cy="210" r="7" fill="#F6EFE3" stroke="#2B2A33" stroke-width="2"/>
+</svg>

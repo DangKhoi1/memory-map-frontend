@@ -8,8 +8,8 @@ export default function manifest(): MetadataRoute.Manifest {
       "Biến ảnh trong điện thoại thành hành trình trên bản đồ theo ngày và mục, lưu hoàn toàn trên máy.",
     start_url: "/trips",
     display: "standalone",
-    background_color: "#f7f4ee",
-    theme_color: "#1d5c48",
+    background_color: "#f6efe3",
+    theme_color: "#1f5f5b",
     lang: "vi",
     icons: [
       {

@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { ImagePlus, ShieldCheck, Sparkles } from "lucide-react";
-import { DottedGlobe3D } from "@/components/DottedGlobe3D";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import {
   createTrip,
@@ -14,10 +13,41 @@ import {
 } from "@/lib/db";
 import { createSampleDalatTrip } from "@/lib/sampleTrip";
 
+const ONBOARDING_STEPS = [
+  {
+    id: 1,
+    badge: "Bước 1 · Ghi lại",
+    title: "Nạp ảnh có GPS hoặc tự ghim điểm",
+    description:
+      "Ảnh chụp từ điện thoại được đọc tọa độ & ngày giờ ngay trên trình duyệt, không tải lên máy chủ.",
+    image: "/assets/illustrations/hero-travel-map.jpg",
+    alt: "Minh họa nạp ảnh kỷ niệm lên bản đồ",
+  },
+  {
+    id: 2,
+    badge: "Bước 2 · Tổ chức",
+    title: "Ngày → Mục → Địa điểm tách biệt",
+    description:
+      "Chỉ những điểm cùng ngày và cùng mục mới nối tuyến với nhau; các mục khác nhau luôn giữ độc lập.",
+    image: "/assets/illustrations/onboarding-routes.jpg",
+    alt: "Minh họa tuyến đường nối các điểm theo từng mục",
+  },
+  {
+    id: 3,
+    badge: "Bước 3 · Kể chuyện",
+    title: "Xem lại dạng Story & Xuất video 9:16",
+    description:
+      "Phát hành trình theo từng ngày, gắn lời kể kỷ niệm và xuất ảnh tổng kết hoặc video dọc 9:16.",
+    image: "/assets/illustrations/onboarding-story.jpg",
+    alt: "Minh họa cuộn phim kể chuyện hành trình",
+  },
+] as const;
+
 export default function HomePage() {
   const router = useRouter();
   const [checking, setChecking] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [stepIdx, setStepIdx] = useState(0);
 
   useEffect(() => {
     void getAllTrips()
@@ -61,11 +91,11 @@ export default function HomePage() {
       <div className="flex w-full max-w-4xl items-center justify-between pb-4">
         <div className="flex items-center gap-2.5">
           <Image
-            src="/logo.png"
+            src="/logo.svg"
             alt="Logo Bản đồ Ký ức"
-            width={32}
-            height={32}
-            className="h-8 w-8 rounded-xl bg-white/95 object-contain p-0.5 shadow-xs"
+            width={34}
+            height={34}
+            className="h-8.5 w-8.5 shrink-0 rounded-xl shadow-xs"
             priority
           />
           <span className="text-base font-bold tracking-tight text-[var(--ink-primary)]">
@@ -77,12 +107,12 @@ export default function HomePage() {
 
       <div className="grid w-full max-w-4xl grid-cols-1 items-center gap-8 rounded-3xl border border-[var(--line-soft)] bg-[var(--paper-card)] p-6 shadow-sm sm:p-10 md:grid-cols-2">
         <div>
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-[var(--line-soft)] bg-white p-1 shadow-xs">
+          <div className="h-12 w-12 overflow-hidden rounded-2xl shadow-xs">
             <Image
-              src="/logo.png"
+              src="/logo.svg"
               alt="Logo Bản đồ Ký ức"
-              width={40}
-              height={40}
+              width={48}
+              height={48}
               className="h-full w-full object-contain"
               priority
             />
@@ -112,7 +142,7 @@ export default function HomePage() {
               type="button"
               disabled={busy}
               onClick={() => void handleStartBlank()}
-              className="inline-flex flex-1 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-[var(--accent-pine)] px-5 py-2.5 text-sm font-semibold text-[var(--on-accent)] transition-opacity hover:opacity-95 disabled:opacity-60"
+              className="inline-flex flex-1 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-[var(--accent-pine)] px-5 py-3 text-base font-semibold text-[var(--on-accent)] transition-opacity hover:opacity-95 disabled:opacity-60 sm:py-2.5 sm:text-sm"
             >
               <ImagePlus className="h-4 w-4 shrink-0" />
               Tạo hành trình mới
@@ -122,7 +152,7 @@ export default function HomePage() {
               type="button"
               disabled={busy}
               onClick={() => void handleStartSample()}
-              className="inline-flex flex-1 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-[var(--line-soft)] bg-[var(--paper-bg)] px-5 py-2.5 text-sm font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--paper-muted)] disabled:opacity-60"
+              className="inline-flex flex-1 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-[var(--line-soft)] bg-[var(--paper-bg)] px-5 py-3 text-base font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--paper-muted)] disabled:opacity-60 sm:py-2.5 sm:text-sm"
             >
               <Sparkles className="h-4 w-4 shrink-0 text-[var(--accent-amber)]" />
               Xem hành trình mẫu
@@ -130,8 +160,45 @@ export default function HomePage() {
           </div>
         </div>
 
-        <div className="flex items-center justify-center">
-          <DottedGlobe3D />
+        <div className="flex flex-col items-center gap-3.5">
+          <div className="w-full max-w-[340px] overflow-hidden rounded-2xl border border-[var(--line-soft)] bg-[#f6efe3] shadow-sm">
+            <Image
+              src={ONBOARDING_STEPS[stepIdx].image}
+              alt={ONBOARDING_STEPS[stepIdx].alt}
+              width={680}
+              height={680}
+              className="aspect-square w-full object-cover"
+              priority
+            />
+          </div>
+
+          <div className="w-full max-w-[340px] rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-bg)] p-3.5">
+            <p className="text-xs font-bold text-[var(--accent-terracotta)]">
+              {ONBOARDING_STEPS[stepIdx].badge}
+            </p>
+            <p className="mt-0.5 text-sm font-bold text-[var(--ink-primary)]">
+              {ONBOARDING_STEPS[stepIdx].title}
+            </p>
+            <p className="mt-1 text-xs leading-relaxed text-[var(--ink-secondary)]">
+              {ONBOARDING_STEPS[stepIdx].description}
+            </p>
+            <div className="mt-3 flex items-center gap-1.5">
+              {ONBOARDING_STEPS.map((step, idx) => (
+                <button
+                  key={step.id}
+                  type="button"
+                  onClick={() => setStepIdx(idx)}
+                  className={`flex-1 cursor-pointer rounded-lg px-2.5 py-2 text-xs font-semibold transition-colors sm:py-1.5 ${
+                    stepIdx === idx
+                      ? "bg-[var(--accent-pine)] text-[var(--on-accent)]"
+                      : "border border-[var(--line-soft)] bg-[var(--paper-card)] text-[var(--ink-secondary)] hover:bg-[var(--paper-muted)]"
+                  }`}
+                >
+                  Bước {step.id}
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
       </div>
     </div>

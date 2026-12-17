@@ -184,6 +184,11 @@ export function ShareExportPanel({
     a.download = `ban-do-ky-uc-backup-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
+    try {
+      window.localStorage.setItem("memory-map-last-backup-ms", String(Date.now()));
+    } catch {
+      // Bỏ qua nếu trình duyệt chặn localStorage
+    }
     setStatusMessage("Đã sao lưu toàn bộ hành trình ra file JSON.");
   }
 
@@ -221,11 +226,18 @@ export function ShareExportPanel({
         }
       >
         <header className="flex items-center justify-between border-b border-[var(--line-soft)] px-5 py-4">
-          <div>
-            <h2 className="text-lg font-bold">Tổng kết &amp; Chia sẻ hành trình</h2>
-            <p className="text-xs text-[var(--ink-muted)]">
-              Xuất ảnh tổng kết, video dọc 9:16 hoặc sao lưu dữ liệu
-            </p>
+          <div className="flex items-center gap-3">
+            <img
+              src="/logo.svg"
+              alt="Logo Bản đồ Ký ức"
+              className="h-9 w-9 shrink-0 rounded-xl shadow-xs"
+            />
+            <div>
+              <h2 className="text-lg font-bold">Tổng kết &amp; Chia sẻ hành trình</h2>
+              <p className="text-xs text-[var(--ink-muted)]">
+                Xuất ảnh tổng kết, video dọc 9:16 hoặc sao lưu dữ liệu
+              </p>
+            </div>
           </div>
           {!isPage && (
             <button
@@ -249,8 +261,11 @@ export function ShareExportPanel({
               </div>
             </div>
             <div className="min-w-0 rounded-xl bg-[var(--paper-muted)] p-3">
-              <div className="truncate text-xs text-[var(--ink-muted)]">Quãng đường</div>
-              <div className="mt-1 truncate text-xl font-bold tabular-nums sm:text-2xl">
+              <div className="truncate text-xs text-[var(--ink-muted)]">Quãng đường (ước tính)</div>
+              <div
+                className="mt-1 truncate text-xl font-bold tabular-nums sm:text-2xl"
+                title="Ước tính theo đường thẳng (chim bay) giữa các điểm"
+              >
                 {stats.totalDistanceKm} <span className="text-xs font-medium sm:text-sm">km</span>
               </div>
             </div>
@@ -349,7 +364,7 @@ export function ShareExportPanel({
               type="button"
               disabled={isExportingPng || photos.length === 0}
               onClick={handleDownloadPng}
-              className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-[var(--line-soft)] bg-[var(--paper-bg)] px-4 py-3 text-sm font-semibold transition hover:bg-[var(--paper-muted)] disabled:opacity-50"
+              className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-[var(--line-soft)] bg-[var(--paper-bg)] px-4 py-3 text-base font-semibold transition hover:bg-[var(--paper-muted)] disabled:opacity-50 sm:text-sm"
             >
               <ImageIcon className="h-4 w-4 text-[var(--accent-amber)]" />
               {isExportingPng ? "Đang tạo ảnh..." : "Tải ảnh tổng kết (PNG)"}
@@ -359,7 +374,7 @@ export function ShareExportPanel({
               type="button"
               disabled={isExportingVideo || scopedVideoPhotos.length === 0}
               onClick={handleExportVideo}
-              className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-[var(--accent-pine)] px-4 py-3 text-sm font-semibold text-white transition hover:opacity-95 disabled:opacity-50"
+              className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-[var(--accent-pine)] px-4 py-3 text-base font-semibold text-white transition hover:opacity-95 disabled:opacity-50 sm:text-sm"
             >
               <Film className="h-4 w-4" />
               {isExportingVideo ? `Đang xuất ${videoProgress}%...` : "Xuất video dọc 9:16"}
@@ -371,7 +386,7 @@ export function ShareExportPanel({
               type="button"
               disabled={photos.length === 0}
               onClick={() => setPreviewOpen(true)}
-              className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-[var(--line-soft)] bg-[var(--paper-bg)] px-4 py-2.5 text-xs font-semibold text-[var(--ink-primary)] transition hover:bg-[var(--paper-muted)] disabled:opacity-50"
+              className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-[var(--line-soft)] bg-[var(--paper-bg)] px-4 py-3 text-sm font-semibold text-[var(--ink-primary)] transition hover:bg-[var(--paper-muted)] disabled:opacity-50 sm:py-2.5 sm:text-xs"
             >
               <Eye className="h-4 w-4 text-[var(--accent-pine)]" />
               Xem trước bản chia sẻ
@@ -381,16 +396,27 @@ export function ShareExportPanel({
               type="button"
               disabled={photos.length === 0 || publishingShare}
               onClick={() => void handlePublishShareLink()}
-              className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-[var(--line-soft)] bg-[var(--paper-bg)] px-4 py-2.5 text-xs font-semibold text-[var(--ink-primary)] transition hover:bg-[var(--paper-muted)] disabled:opacity-50"
+              className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-[var(--line-soft)] bg-[var(--paper-bg)] px-4 py-3 text-sm font-semibold text-[var(--ink-primary)] transition hover:bg-[var(--paper-muted)] disabled:opacity-50 sm:py-2.5 sm:text-xs"
             >
               <Share2 className="h-4 w-4 text-[var(--accent-amber)]" />
               {publishingShare ? "Đang tạo link…" : "Tạo link chia sẻ"}
             </button>
           </div>
 
+          {!supabaseShareProviderPlaceholder.isConfigured() && (
+            <div className="rounded-xl border border-[var(--accent-amber)]/40 bg-[var(--accent-amber-bg)] px-3.5 py-2.5 text-xs leading-relaxed text-[var(--accent-amber)]">
+              <strong>Lưu ý chia sẻ:</strong> Chưa cấu hình Supabase trên máy chủ, nên link chia sẻ
+              tạo ra <strong>chỉ mở được trên máy này</strong> (lưu cục bộ).
+            </div>
+          )}
+
           {sharedUrl && (
             <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--accent-pine)]/35 bg-[var(--accent-pine-bg)] px-3 py-2 text-xs">
-              <span className="truncate font-medium text-[var(--accent-pine)]">{sharedUrl}</span>
+              <span className="truncate font-medium text-[var(--accent-pine)]">
+                {supabaseShareProviderPlaceholder.isConfigured()
+                  ? sharedUrl
+                  : `${sharedUrl} (chỉ mở trên máy này)`}
+              </span>
               <Link
                 href={sharedUrl}
                 className="inline-flex shrink-0 items-center gap-1 font-bold text-[var(--accent-pine)] underline underline-offset-2"
@@ -426,15 +452,15 @@ export function ShareExportPanel({
               <button
                 type="button"
                 onClick={handleBackupJson}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--line-soft)] px-3 py-1.5 text-xs font-medium hover:bg-[var(--paper-muted)]"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--line-soft)] px-3.5 py-2 text-sm font-medium hover:bg-[var(--paper-muted)] sm:px-3 sm:py-1.5 sm:text-xs"
               >
-                <Download className="h-3.5 w-3.5" />
+                <Download className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                 Sao lưu JSON
               </button>
               <button
                 type="button"
                 onClick={() => restoreInputRef.current?.click()}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--line-soft)] px-3 py-1.5 text-xs font-medium hover:bg-[var(--paper-muted)]"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--line-soft)] px-3.5 py-2 text-sm font-medium hover:bg-[var(--paper-muted)] sm:px-3 sm:py-1.5 sm:text-xs"
               >
                 <Upload className="h-3.5 w-3.5" />
                 Khôi phục

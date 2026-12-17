@@ -260,7 +260,7 @@ export function VietnamMapView() {
                   key={tab.id}
                   type="button"
                   onClick={() => setFilter(tab.id)}
-                  className={`flex-1 cursor-pointer rounded-lg px-2 py-1.5 text-[11px] font-semibold tabular-nums transition-colors ${
+                  className={`flex-1 cursor-pointer rounded-lg px-2 py-2 text-xs font-semibold tabular-nums transition-colors sm:py-1.5 sm:text-[11px] ${
                     filter === tab.id
                       ? "bg-[var(--accent-pine)] text-[var(--on-accent)]"
                       : "border border-[var(--line-soft)] bg-[var(--paper-bg)] text-[var(--ink-secondary)] hover:bg-[var(--paper-muted)]"

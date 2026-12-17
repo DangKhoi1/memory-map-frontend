@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Calendar, Compass, MapPin, ShieldCheck } from "lucide-react";
+import { ArrowLeft, Calendar, MapPin, ShieldCheck } from "lucide-react";
 import { formatDateDDMMYY } from "@/lib/db";
 import { supabaseShareProviderPlaceholder, type SharedTripManifest } from "@/lib/shareStorage";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -36,16 +36,22 @@ export function SharedTripView({ slug }: { slug: string }) {
   if (!manifest) {
     return (
       <div className="flex min-h-dvh flex-col items-center justify-center gap-3 bg-[var(--paper-bg)] px-4 text-center text-[var(--ink-primary)]">
-        <Compass className="h-9 w-9 text-[var(--accent-pine)]" />
+        <div className="w-28 overflow-hidden rounded-2xl border border-[var(--line-soft)] bg-[#f6efe3]">
+          <img
+            src="/assets/illustrations/empty-search.jpg"
+            alt="Không tìm thấy hành trình chia sẻ"
+            className="aspect-square w-full object-cover"
+          />
+        </div>
         <h1 className="text-base font-bold">Không tìm thấy hành trình chia sẻ</h1>
         <p className="max-w-sm text-xs leading-relaxed text-[var(--ink-muted)]">
           Link này chưa được đồng bộ lên đám mây hoặc chỉ tồn tại trên thiết bị đã tạo.
         </p>
         <Link
           href="/trips"
-          className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent-pine)] px-4 py-2 text-xs font-semibold text-[var(--on-accent)]"
+          className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent-pine)] px-4 py-2.5 text-sm font-semibold text-[var(--on-accent)] sm:py-2 sm:text-xs"
         >
-          <ArrowLeft className="h-3.5 w-3.5" />
+          <ArrowLeft className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
           Về Bản đồ Ký ức
         </Link>
       </div>
@@ -56,18 +62,25 @@ export function SharedTripView({ slug }: { slug: string }) {
     <div className="min-h-dvh bg-[var(--paper-bg)] text-[var(--ink-primary)]">
       <header className="border-b border-[var(--line-soft)] bg-[var(--paper-card)] px-4 py-3 sm:px-6">
         <div className="mx-auto flex max-w-4xl items-center justify-between gap-3">
-          <div className="min-w-0">
-            <h1 className="truncate text-base font-bold">{manifest.title}</h1>
-            <p className="inline-flex items-center gap-1.5 text-xs text-[var(--ink-muted)] tabular-nums">
-              <ShieldCheck className="h-3.5 w-3.5 text-[var(--accent-pine)]" />
-              Bản chia sẻ an toàn · Đã xóa EXIF · {manifest.photos.length} điểm
-            </p>
+          <div className="flex min-w-0 items-center gap-2.5">
+            <img
+              src="/logo.svg"
+              alt="Logo Bản đồ Ký ức"
+              className="h-8 w-8 shrink-0 rounded-xl shadow-xs"
+            />
+            <div className="min-w-0">
+              <h1 className="truncate text-base font-bold">{manifest.title}</h1>
+              <p className="inline-flex items-center gap-1.5 text-xs text-[var(--ink-muted)] tabular-nums">
+                <ShieldCheck className="h-3.5 w-3.5 text-[var(--accent-pine)]" />
+                Bản chia sẻ an toàn · Đã xóa EXIF · {manifest.photos.length} điểm
+              </p>
+            </div>
           </div>
           <div className="flex items-center gap-2">
             <ThemeToggle />
             <Link
               href="/trips"
-              className="rounded-lg bg-[var(--accent-pine)] px-3 py-1.5 text-xs font-semibold text-[var(--on-accent)]"
+              className="rounded-lg bg-[var(--accent-pine)] px-3.5 py-2 text-sm font-semibold text-[var(--on-accent)] sm:px-3 sm:py-1.5 sm:text-xs"
             >
               Tạo bản đồ riêng
             </Link>

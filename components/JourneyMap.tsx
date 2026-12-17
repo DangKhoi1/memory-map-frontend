@@ -266,7 +266,7 @@ export function JourneyMap({
         id: HOME_ZONE_FILL_LAYER_ID,
         type: "fill",
         source: HOME_ZONE_SOURCE_ID,
-        paint: { "fill-color": "#1b4332", "fill-opacity": 0.14 },
+        paint: { "fill-color": "#1f5f5b", "fill-opacity": 0.14 },
       });
     }
     if (!map.getLayer(HOME_ZONE_LINE_LAYER_ID)) {
@@ -274,7 +274,7 @@ export function JourneyMap({
         id: HOME_ZONE_LINE_LAYER_ID,
         type: "line",
         source: HOME_ZONE_SOURCE_ID,
-        paint: { "line-color": "#1b4332", "line-width": 1.5, "line-dasharray": [3, 2] },
+        paint: { "line-color": "#1f5f5b", "line-width": 1.5, "line-dasharray": [3, 2] },
       });
     }
 
@@ -290,7 +290,12 @@ export function JourneyMap({
         type: "line",
         source: ROUTE_SOURCE_ID,
         layout: { "line-join": "round", "line-cap": "round" },
-        paint: { "line-color": "#b45309", "line-width": 2.5, "line-opacity": 0.85 },
+        paint: {
+          "line-color": "#d9663b",
+          "line-width": 2.75,
+          "line-opacity": 0.9,
+          "line-dasharray": [2.4, 1.8],
+        },
       });
     }
 
@@ -539,7 +544,8 @@ export function JourneyMap({
       const isActive = photo.id === activePhotoId;
       const el = document.createElement("button");
       el.type = "button";
-      el.title = `${idx + 1}. ${photo.fileName}`;
+      el.title = `${idx + 1}. ${photo.placeName || photo.fileName}`;
+      el.dataset.category = photo.category ?? "travel";
       el.className = isActive ? "memory-marker is-active" : "memory-marker";
 
       if (photo.thumbnailUrl) {
@@ -774,7 +780,6 @@ export function JourneyMap({
 
   useEffect(() => {
     if (
-      !isDetailOpen ||
       !activePhoto ||
       activePhoto.weatherLabel ||
       activePhoto.latitude === null ||
@@ -796,7 +801,7 @@ export function JourneyMap({
     return () => {
       cancelled = true;
     };
-  }, [isDetailOpen, activePhoto, onUpdateWeather]);
+  }, [activePhoto, onUpdateWeather]);
   const currentZoomKey = `${detailOpenForId ?? ""}::${safeGalleryIdx}`;
   const activeZoom =
     zoomView.key === currentZoomKey ? zoomView : { key: currentZoomKey, scale: 1, x: 0, y: 0 };
@@ -883,7 +888,7 @@ export function JourneyMap({
         <button
           type="button"
           onClick={() => setMapModeOverride("street")}
-          className={`cursor-pointer rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${mapMode === "street"
+          className={`cursor-pointer rounded-lg px-3 py-1.5 text-sm font-semibold transition-colors sm:px-2.5 sm:py-1 sm:text-xs ${mapMode === "street"
             ? "bg-[var(--accent-pine)] text-[var(--on-accent)]"
             : "text-[var(--ink-secondary)] hover:bg-[var(--paper-muted)]"
             }`}
@@ -893,7 +898,7 @@ export function JourneyMap({
         <button
           type="button"
           onClick={() => setMapModeOverride("satellite")}
-          className={`cursor-pointer rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${mapMode === "satellite"
+          className={`cursor-pointer rounded-lg px-3 py-1.5 text-sm font-semibold transition-colors sm:px-2.5 sm:py-1 sm:text-xs ${mapMode === "satellite"
             ? "bg-[var(--accent-pine)] text-[var(--on-accent)]"
             : "text-[var(--ink-secondary)] hover:bg-[var(--paper-muted)]"
             }`}
@@ -1044,7 +1049,7 @@ export function JourneyMap({
             <button
               type="button"
               onClick={() => attachPhotoInputRef.current?.click()}
-              className="absolute top-2 left-2 z-20 inline-flex cursor-pointer items-center gap-1 rounded-full bg-[var(--cinema-toast)] px-2 py-1 text-[10px] font-semibold text-[var(--on-accent)] opacity-90 hover:opacity-100"
+              className="absolute top-2 left-2 z-20 inline-flex cursor-pointer items-center gap-1 rounded-full bg-[var(--cinema-toast)] px-2.5 py-1.5 text-xs font-semibold text-[var(--on-accent)] opacity-90 hover:opacity-100 sm:px-2 sm:py-1 sm:text-[10px]"
               title="Thêm ảnh cho địa điểm này"
             >
               <ImagePlus className="h-3 w-3" />
@@ -1120,7 +1125,7 @@ export function JourneyMap({
               <button
                 type="button"
                 onClick={() => attachPhotoInputRef.current?.click()}
-                className="flex h-24 w-full cursor-pointer flex-col items-center justify-center gap-1 overflow-hidden rounded-t-2xl bg-[var(--paper-muted)] text-xs font-medium text-[var(--ink-secondary)] hover:bg-[var(--line-soft)]"
+                className="flex h-24 w-full cursor-pointer flex-col items-center justify-center gap-1 overflow-hidden rounded-t-2xl bg-[var(--paper-muted)] text-sm font-medium text-[var(--ink-secondary)] hover:bg-[var(--line-soft)] sm:text-xs"
               >
                 <ImagePlus className="h-5 w-5 text-[var(--accent-pine)]" />
                 <span>Thêm ảnh cho điểm này</span>
@@ -1211,6 +1216,12 @@ export function JourneyMap({
                   {activePhoto.provinceNew ?? "Đã ghim"}
                 </span>
               </div>
+              {activePhoto.weatherLabel && (
+                <div className="mt-1.5 inline-flex items-center gap-1 rounded-md bg-[var(--accent-amber-bg)] px-2 py-0.5 text-[11px] font-medium text-[var(--accent-amber)]">
+                  <CloudSun className="h-3.5 w-3.5 shrink-0" />
+                  <span>{activePhoto.weatherLabel}</span>
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -1415,15 +1426,15 @@ export function JourneyMap({
                 </>
               )}
 
-              <div className="absolute top-3 left-3 flex items-center gap-2">
+              <div className="absolute top-3 left-3 flex flex-wrap items-center gap-2 pr-10">
                 <button
                   type="button"
                   onClick={() => void handleDownloadCurrentImage()}
                   aria-label="Lưu ảnh về máy"
                   title="Lưu ảnh về máy"
-                  className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full bg-[var(--cinema-toast)] px-3 text-xs font-semibold text-[var(--on-accent)] opacity-90 hover:opacity-100"
+                  className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full bg-[var(--cinema-toast)] px-3.5 text-sm font-semibold text-[var(--on-accent)] opacity-90 hover:opacity-100 sm:h-8 sm:px-3 sm:text-xs"
                 >
-                  <Download className="h-3.5 w-3.5" />
+                  <Download className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                   Lưu ảnh
                 </button>
                 <button
@@ -1431,9 +1442,9 @@ export function JourneyMap({
                   onClick={() => attachPhotoInputRef.current?.click()}
                   aria-label="Thêm nhiều ảnh cho điểm này"
                   title="Thêm nhiều ảnh cho điểm này"
-                  className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full bg-[var(--cinema-toast)] px-3 text-xs font-semibold text-[var(--on-accent)] opacity-90 hover:opacity-100"
+                  className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full bg-[var(--cinema-toast)] px-3.5 text-sm font-semibold text-[var(--on-accent)] opacity-90 hover:opacity-100 sm:h-8 sm:px-3 sm:text-xs"
                 >
-                  <ImagePlus className="h-3.5 w-3.5" />
+                  <ImagePlus className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                   Thêm ảnh
                 </button>
                 {activeGallery.length > 1 && safeGalleryIdx > 0 && onSetCoverPhoto && (
@@ -1445,9 +1456,9 @@ export function JourneyMap({
                     }}
                     aria-label="Đặt làm ảnh bìa"
                     title="Đặt làm ảnh bìa"
-                    className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-full bg-[var(--cinema-toast)] px-2.5 text-xs font-semibold text-amber-300 opacity-90 hover:opacity-100"
+                    className="inline-flex h-9 cursor-pointer items-center gap-1 rounded-full bg-[var(--cinema-toast)] px-3 text-sm font-semibold text-amber-300 opacity-90 hover:opacity-100 sm:h-8 sm:px-2.5 sm:text-xs"
                   >
-                    <Star className="h-3.5 w-3.5" />
+                    <Star className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                     <span className="hidden sm:inline">Ảnh bìa</span>
                   </button>
                 )}
@@ -1463,9 +1474,9 @@ export function JourneyMap({
                     }}
                     aria-label="Xóa ảnh này khỏi điểm"
                     title="Xóa ảnh này"
-                    className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-full bg-[var(--danger)] px-2.5 text-xs font-semibold text-[var(--on-accent)] opacity-90 hover:opacity-100"
+                    className="inline-flex h-9 cursor-pointer items-center gap-1 rounded-full bg-[var(--danger)] px-3 text-sm font-semibold text-[var(--on-accent)] opacity-90 hover:opacity-100 sm:h-8 sm:px-2.5 sm:text-xs"
                   >
-                    <Trash2 className="h-3.5 w-3.5" />
+                    <Trash2 className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                     <span className="hidden sm:inline">Xóa ảnh</span>
                   </button>
                 )}
@@ -1477,12 +1488,12 @@ export function JourneyMap({
                     }
                     aria-label="So sánh Xưa và Nay"
                     title="So sánh 2 ảnh cùng vị trí"
-                    className={`inline-flex h-8 cursor-pointer items-center gap-1 rounded-full px-2.5 text-xs font-semibold opacity-90 hover:opacity-100 ${isComparing
+                    className={`inline-flex h-9 cursor-pointer items-center gap-1 rounded-full px-3 text-sm font-semibold opacity-90 hover:opacity-100 sm:h-8 sm:px-2.5 sm:text-xs ${isComparing
                       ? "bg-[var(--accent-amber)] text-[var(--on-accent)]"
                       : "bg-[var(--cinema-toast)] text-amber-300"
                       }`}
                   >
-                    <Columns2 className="h-3.5 w-3.5" />
+                    <Columns2 className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                     <span className="hidden sm:inline">Xưa &amp; Nay</span>
                   </button>
                 )}

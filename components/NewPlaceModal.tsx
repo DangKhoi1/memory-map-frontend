@@ -168,7 +168,7 @@ export function NewPlaceModal({
                     key={g}
                     type="button"
                     onClick={() => setGroupName(g)}
-                    className={`cursor-pointer rounded-md px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                    className={`cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium transition-colors sm:px-2 sm:py-0.5 sm:text-[11px] ${
                       groupName === g
                         ? "bg-[var(--accent-pine)] text-[var(--on-accent)]"
                         : "bg-[var(--paper-muted)] text-[var(--ink-secondary)] hover:bg-[var(--line-soft)]"
@@ -244,7 +244,7 @@ export function NewPlaceModal({
                 <button
                   type="button"
                   onClick={() => fileRef.current?.click()}
-                  className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-dashed border-[var(--line-soft)] bg-[var(--paper-bg)] px-3 py-2 text-xs font-medium text-[var(--ink-secondary)] hover:bg-[var(--paper-muted)]"
+                  className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-dashed border-[var(--line-soft)] bg-[var(--paper-bg)] px-3 py-2.5 text-sm font-medium text-[var(--ink-secondary)] hover:bg-[var(--paper-muted)] sm:py-2 sm:text-xs"
                 >
                   <ImagePlus className="h-3.5 w-3.5 shrink-0 text-[var(--accent-pine)]" />
                   Thêm ảnh ({attachedPhotos.length})
@@ -254,7 +254,7 @@ export function NewPlaceModal({
               <button
                 type="button"
                 onClick={() => fileRef.current?.click()}
-                className="inline-flex w-full cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-dashed border-[var(--line-soft)] bg-[var(--paper-bg)] px-3 py-2.5 text-xs font-medium text-[var(--ink-secondary)] hover:bg-[var(--paper-muted)]"
+                className="inline-flex w-full cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-dashed border-[var(--line-soft)] bg-[var(--paper-bg)] px-3 py-3 text-sm font-medium text-[var(--ink-secondary)] hover:bg-[var(--paper-muted)] sm:py-2.5 sm:text-xs"
               >
                 <ImagePlus className="h-4 w-4 shrink-0 text-[var(--accent-pine)]" />
                 Đính kèm nhiều ảnh
@@ -267,14 +267,14 @@ export function NewPlaceModal({
           <button
             type="button"
             onClick={onCancel}
-            className="cursor-pointer rounded-lg px-3 py-1.5 text-xs font-medium text-[var(--ink-secondary)] hover:bg-[var(--paper-muted)]"
+            className="cursor-pointer rounded-lg px-4 py-2 text-sm font-medium text-[var(--ink-secondary)] hover:bg-[var(--paper-muted)] sm:px-3 sm:py-1.5 sm:text-xs"
           >
             Hủy
           </button>
           <button
             type="submit"
             disabled={!placeName.trim() || !groupName.trim() || saving}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[var(--accent-pine)] px-4 py-1.5 text-xs font-semibold text-[var(--on-accent)] disabled:opacity-50"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[var(--accent-pine)] px-4 py-2 text-sm font-semibold text-[var(--on-accent)] disabled:opacity-50 sm:py-1.5 sm:text-xs"
           >
             <MapPin className="h-3.5 w-3.5" />
             {saving ? "Đang lưu…" : "Lưu địa điểm"}

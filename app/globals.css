@@ -2,27 +2,29 @@
 @import "tailwindcss";
 
 :root {
-  --paper-bg: #faf7f2;
-  --paper-card: #ffffff;
-  --paper-glass: rgba(255, 255, 255, 0.94);
-  --paper-muted: #f2ece1;
-  --map-canvas: #eae5dc;
-  --cinema-surface: #1c1917;
-  --cinema-toast: rgba(28, 25, 23, 0.92);
-  --scrim-dark: rgba(20, 19, 17, 0.84);
-  --ink-primary: #1c1917;
-  --ink-secondary: #57534e;
-  --ink-muted: #78716c;
-  --on-accent: #faf7f2;
-  --line-soft: #e7e0d4;
-  --accent-pine: #1b4332;
-  --accent-amber: #b45309;
-  --accent-amber-bg: #fef3c7;
-  --accent-pine-bg: #d8f3dc;
-  --danger: #b91c1c;
-  --danger-bg: #fee2e2;
-  --marker-shadow: 0 4px 12px rgba(28, 25, 23, 0.28);
-  --marker-active-shadow: 0 0 0 4px rgba(180, 83, 9, 0.25), 0 6px 16px rgba(28, 25, 23, 0.35);
+  --paper-bg: #f6efe3;
+  --paper-card: #fffcf7;
+  --paper-glass: rgba(255, 252, 247, 0.94);
+  --paper-muted: #ede3d2;
+  --map-canvas: #ebe2d2;
+  --cinema-surface: #23222a;
+  --cinema-toast: rgba(43, 42, 51, 0.94);
+  --scrim-dark: rgba(28, 27, 34, 0.84);
+  --ink-primary: #2b2a33;
+  --ink-secondary: #54525e;
+  --ink-muted: #767382;
+  --on-accent: #f6efe3;
+  --line-soft: #e2d6c3;
+  --accent-pine: #1f5f5b;
+  --accent-terracotta: #d9663b;
+  --accent-mustard: #e8b04a;
+  --accent-amber: #b86c16;
+  --accent-amber-bg: #faeccf;
+  --accent-pine-bg: #dcece9;
+  --danger: #c2412d;
+  --danger-bg: #fde4df;
+  --marker-shadow: 0 4px 12px rgba(43, 42, 51, 0.26);
+  --marker-active-shadow: 0 0 0 4px rgba(217, 102, 59, 0.28), 0 6px 16px rgba(43, 42, 51, 0.34);
 }
 
 @theme inline {
@@ -196,9 +198,30 @@ body {
 .memory-marker.is-active {
   width: 48px;
   height: 48px;
-  border-color: var(--accent-amber);
+  border-color: var(--accent-mustard, #e8b04a);
   box-shadow: var(--marker-active-shadow);
   z-index: 20;
+}
+
+.memory-marker[data-category="travel"] {
+  background-color: #1f5f5b;
+}
+
+.memory-marker[data-category="food"] {
+  background-color: #d9663b;
+}
+
+.memory-marker[data-category="memory"] {
+  background-color: #e8b04a;
+  color: #2b2a33;
+}
+
+.memory-marker[data-category="home"] {
+  background-color: #2b2a33;
+}
+
+.memory-marker[data-category="other"] {
+  background-color: #54525e;
 }
 
 .memory-marker img {
@@ -250,13 +273,12 @@ body {
 
 .holo-card {
   position: relative;
-  transform-style: preserve-3d;
   transition: transform 220ms ease, border-color 180ms ease, box-shadow 220ms ease;
 }
 
 .holo-card:hover {
-  transform: perspective(900px) rotateX(2deg) rotateY(-2deg) translateY(-2px);
-  box-shadow: 0 14px 32px rgba(28, 25, 23, 0.14);
+  transform: translateY(-2px);
+  box-shadow: 0 14px 32px rgba(43, 42, 51, 0.12);
 }
 
 .holo-card::after {
