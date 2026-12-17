@@ -5,8 +5,9 @@ import "./globals.css";
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
+  viewportFit: "cover",
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f6efe3" },
+    { media: "(prefers-color-scheme: light)", color: "#fffcf7" },
     { media: "(prefers-color-scheme: dark)", color: "#0b0f17" },
   ],
 };

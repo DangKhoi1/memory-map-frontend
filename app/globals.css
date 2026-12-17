@@ -110,6 +110,10 @@ body {
   touch-action: manipulation;
 }
 
+body {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
 @media (max-width: 767px) {
   input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([type="file"]),
   textarea,
@@ -283,29 +287,15 @@ body {
   transition: transform 220ms ease, border-color 180ms ease, box-shadow 220ms ease;
 }
 
-.holo-card:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 14px 32px rgba(43, 42, 51, 0.12);
-}
+@media (hover: hover) {
+  .holo-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 14px 32px rgba(43, 42, 51, 0.12);
+  }
 
-.holo-card::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  opacity: 0;
-  background: linear-gradient(
-    115deg,
-    transparent 20%,
-    rgba(56, 189, 248, 0.14) 45%,
-    rgba(245, 158, 11, 0.14) 55%,
-    transparent 80%
-  );
-  transition: opacity 220ms ease;
-}
-
-.holo-card:hover::after {
-  opacity: 1;
+  .holo-card:hover::after {
+    opacity: 1;
+  }
 }
 
 @keyframes page-enter {

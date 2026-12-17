@@ -414,23 +414,6 @@ export function TripsLibrary() {
               </div>
             )}
 
-            <div className="flex flex-wrap items-center gap-2">
-              <Link
-                href="/places"
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--line-soft)] bg-[var(--paper-card)] px-3.5 py-2 text-sm font-semibold text-[var(--ink-primary)] hover:border-[var(--accent-pine)] sm:px-3 sm:py-1.5 sm:text-xs"
-              >
-                <MapPin className="h-4 w-4 text-[var(--accent-pine)] sm:h-3.5 sm:w-3.5" />
-                Những nơi từng đến
-              </Link>
-              <Link
-                href="/capsule"
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--line-soft)] bg-[var(--paper-card)] px-3.5 py-2 text-sm font-semibold text-[var(--ink-primary)] hover:border-[var(--accent-amber)] sm:px-3 sm:py-1.5 sm:text-xs"
-              >
-                <Hourglass className="h-4 w-4 text-[var(--accent-amber)] sm:h-3.5 sm:w-3.5" />
-                Hộp thời gian
-              </Link>
-            </div>
-
             {cards.length > 0 && (
               <section className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                 <div className="rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] px-3.5 py-3">
