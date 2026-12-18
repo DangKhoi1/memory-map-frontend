@@ -25,6 +25,11 @@
   --danger-bg: #fde4df;
   --marker-shadow: 0 4px 12px rgba(43, 42, 51, 0.26);
   --marker-active-shadow: 0 0 0 4px rgba(217, 102, 59, 0.28), 0 6px 16px rgba(43, 42, 51, 0.34);
+  --paper-dot: rgba(43, 42, 51, 0.11);
+  --paper-line: rgba(31, 95, 91, 0.065);
+  --paper-contour: rgba(217, 102, 59, 0.075);
+  --paper-glow-warm: rgba(232, 176, 74, 0.12);
+  --paper-glow-cool: rgba(31, 95, 91, 0.08);
 }
 
 @theme inline {
@@ -52,6 +57,11 @@
     --accent-pine-bg: rgba(56, 189, 248, 0.16);
     --danger: #f87171;
     --danger-bg: rgba(248, 113, 113, 0.16);
+    --paper-dot: rgba(203, 213, 225, 0.09);
+    --paper-line: rgba(56, 189, 248, 0.06);
+    --paper-contour: rgba(245, 158, 11, 0.065);
+    --paper-glow-warm: rgba(245, 158, 11, 0.07);
+    --paper-glow-cool: rgba(56, 189, 248, 0.07);
   }
 }
 
@@ -74,6 +84,11 @@
   --accent-pine-bg: rgba(56, 189, 248, 0.16);
   --danger: #f87171;
   --danger-bg: rgba(248, 113, 113, 0.16);
+  --paper-dot: rgba(203, 213, 225, 0.09);
+  --paper-line: rgba(56, 189, 248, 0.06);
+  --paper-contour: rgba(245, 158, 11, 0.065);
+  --paper-glow-warm: rgba(245, 158, 11, 0.07);
+  --paper-glow-cool: rgba(56, 189, 248, 0.07);
 }
 
 ::selection {
@@ -144,6 +159,37 @@ body {
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+.journal-backdrop {
+  background-color: var(--paper-bg);
+  background-image:
+    radial-gradient(circle at 1px 1px, var(--paper-dot) 1.25px, transparent 0),
+    linear-gradient(to right, var(--paper-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--paper-line) 1px, transparent 1px),
+    repeating-radial-gradient(
+      circle at 92% 12%,
+      transparent 0,
+      transparent 34px,
+      var(--paper-contour) 34px,
+      var(--paper-contour) 35.5px
+    ),
+    repeating-radial-gradient(
+      circle at 10% 85%,
+      transparent 0,
+      transparent 42px,
+      var(--paper-line) 42px,
+      var(--paper-line) 43.5px
+    ),
+    radial-gradient(640px 420px at 92% 6%, var(--paper-glow-warm), transparent 70%),
+    radial-gradient(560px 380px at 8% 88%, var(--paper-glow-cool), transparent 70%);
+  background-size: 24px 24px, 48px 48px, 48px 48px, 100% 100%, 100% 100%, 100% 100%, 100% 100%;
+}
+
+@media print {
+  .journal-backdrop {
+    background-image: none !important;
+  }
 }
 
 .workspace-sidebar {

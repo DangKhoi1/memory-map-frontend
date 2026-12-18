@@ -90,7 +90,7 @@ export default function HomePage() {
   }
 
   return (
-    <div className="relative flex min-h-dvh flex-col items-center justify-center bg-[var(--paper-bg)] px-4 py-8 text-[var(--ink-primary)]">
+    <div className="journal-backdrop relative flex min-h-dvh flex-col items-center justify-center px-4 py-8 text-[var(--ink-primary)]">
       <div className="flex w-full max-w-4xl items-center justify-between pb-4">
         <div className="flex items-center gap-2.5">
           <Image

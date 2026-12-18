@@ -125,7 +125,7 @@ export function ExploreHubView() {
 
   return (
     <AppShell>
-      <div className="min-h-dvh bg-[var(--paper-bg)] text-[var(--ink-primary)]">
+      <div className="journal-backdrop min-h-dvh text-[var(--ink-primary)]">
         <header className="ios-safe-top sticky top-0 z-20 border-b border-[var(--line-soft)] bg-[var(--paper-card)] px-4 pb-3 sm:px-6">
           <div className="mx-auto max-w-5xl">
             <h1 className="text-base font-bold leading-tight sm:text-lg">Khám phá ký ức</h1>

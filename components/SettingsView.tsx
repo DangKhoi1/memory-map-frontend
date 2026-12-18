@@ -202,7 +202,7 @@ export function SettingsView() {
   }
 
   return (
-    <div className="min-h-dvh bg-[var(--paper-bg)] text-[var(--ink-primary)]">
+    <div className="journal-backdrop min-h-dvh text-[var(--ink-primary)]">
       <header className="ios-safe-top sticky top-0 z-20 border-b border-[var(--line-soft)] bg-[var(--paper-card)] px-4 pb-3.5 sm:px-6">
         <div className="mx-auto flex max-w-2xl items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
