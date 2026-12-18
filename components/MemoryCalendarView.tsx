@@ -79,7 +79,7 @@ export function MemoryCalendarView() {
 
   return (
     <div className="min-h-dvh bg-[var(--paper-bg)] text-[var(--ink-primary)]">
-      <header className="border-b border-[var(--line-soft)] bg-[var(--paper-card)] px-4 py-3 sm:px-6">
+      <header className="ios-safe-top sticky top-0 z-20 border-b border-[var(--line-soft)] bg-[var(--paper-card)] px-4 pb-3 sm:px-6">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <Link
@@ -162,7 +162,7 @@ export function MemoryCalendarView() {
                   key={cell.iso}
                   type="button"
                   onClick={() => setSelectedIso(cell.iso)}
-                  className={`relative flex aspect-square cursor-pointer flex-col items-center justify-center overflow-hidden rounded-xl border text-sm font-semibold tabular-nums transition-all ${
+                  className={`relative flex aspect-square cursor-pointer flex-col items-center justify-center overflow-hidden rounded-xl border text-sm font-semibold tabular-nums transition-colors ${
                     isSelected
                       ? "border-[var(--accent-pine)] ring-2 ring-[var(--accent-pine)]/40 bg-[var(--accent-pine)] text-[var(--on-accent)]"
                       : count > 0
@@ -181,7 +181,7 @@ export function MemoryCalendarView() {
                       <span
                         aria-hidden="true"
                         className={`pointer-events-none absolute inset-0 ${
-                          isSelected ? "bg-[#1f5f5b]/55" : "bg-black/35"
+                          isSelected ? "bg-[var(--accent-pine)]/55" : "bg-black/35"
                         }`}
                       />
                     </>
@@ -197,7 +197,7 @@ export function MemoryCalendarView() {
                     <span
                       className={`relative z-10 mt-1 rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none ${
                         thumbSrc
-                          ? "bg-black/65 text-[#e8b04a]"
+                          ? "bg-black/65 text-[var(--accent-mustard)]"
                           : isSelected
                             ? "text-[var(--on-accent)]"
                             : "text-[var(--accent-amber)]"

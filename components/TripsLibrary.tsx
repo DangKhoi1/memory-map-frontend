@@ -261,7 +261,7 @@ export function TripsLibrary() {
   return (
     <AppShell>
       <div className="min-h-dvh bg-[var(--paper-bg)] text-[var(--ink-primary)]">
-        <header className="sticky top-0 z-20 border-b border-[var(--line-soft)] bg-[var(--paper-card)] px-4 py-3 sm:px-6">
+        <header className="ios-safe-top sticky top-0 z-20 border-b border-[var(--line-soft)] bg-[var(--paper-card)] px-4 pb-3 sm:px-6">
           <div className="mx-auto flex max-w-5xl items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-2.5">
               <Image
@@ -411,7 +411,7 @@ export function TripsLibrary() {
 
               {cards.length === 0 ? (
                 <section className="flex flex-col items-center rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] p-6 text-center">
-                  <div className="mb-4 w-36 overflow-hidden rounded-2xl border border-[var(--line-soft)] bg-[#f6efe3]">
+                  <div className="mb-4 w-36 overflow-hidden rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-bg)]">
                     <Image
                       src="/assets/illustrations/empty-library.jpg"
                       alt="Chưa có hành trình nào"
@@ -519,7 +519,7 @@ export function TripsLibrary() {
                               </button>
 
                               {isMenuOpen && (
-                                <div className="absolute top-9 right-0 z-30 w-44 rounded-xl border border-[var(--line-soft)] bg-[var(--paper-card)] p-1.5 shadow-xl">
+                                <div className="absolute top-9 right-0 z-30 w-44 rounded-xl border border-[var(--line-soft)] bg-[var(--paper-card)] p-1.5 shadow-md">
                                   <Link
                                     href={`/trips/${card.trip.id}/story`}
                                     className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--paper-muted)]"
@@ -577,7 +577,7 @@ export function TripsLibrary() {
           onClick={() => !deletingTrip && setPendingDeleteTrip(null)}
         >
           <div
-            className="w-full max-w-sm rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] p-5 shadow-2xl"
+            className="w-full max-w-sm rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] p-5 shadow-lg"
             onClick={(e) => e.stopPropagation()}
           >
             <h2 id="delete-trip-title" className="text-sm font-bold text-[var(--ink-primary)]">

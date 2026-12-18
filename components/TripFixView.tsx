@@ -234,7 +234,7 @@ export function TripFixView({ tripId }: { tripId: string }) {
 
   return (
     <div className="flex h-dvh w-full flex-col overflow-hidden bg-[var(--paper-bg)] text-[var(--ink-primary)]">
-      <header className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--line-soft)] bg-[var(--paper-card)] px-4 py-2.5">
+      <header className="ios-safe-top flex shrink-0 items-center justify-between gap-3 border-b border-[var(--line-soft)] bg-[var(--paper-card)] px-4 pb-2.5">
         <div className="flex min-w-0 items-center gap-2.5">
           <Link
             href={`/trips/${tripId}`}

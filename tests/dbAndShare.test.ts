@@ -151,3 +151,27 @@ test("validateTripBackupPayload and validateFullLibraryBackupPayload guard malfo
     true
   );
 });
+
+test("getGroupKey isolates identical coordinates in different memory groups on the same day", () => {
+  const dayMs = new Date(2026, 2, 14, 10, 0).getTime();
+  const morningAtSpot = makePhoto({
+    id: "spot-morning",
+    capturedAtMs: dayMs,
+    dayKey: "14/03/26",
+    groupName: "Buổi sáng",
+    latitude: 11.9404,
+    longitude: 108.4583,
+  });
+  const eveningAtSameSpot = makePhoto({
+    id: "spot-evening",
+    capturedAtMs: dayMs + 8 * 3600 * 1000,
+    dayKey: "14/03/26",
+    groupName: "Buổi tối",
+    latitude: 11.9404,
+    longitude: 108.4583,
+  });
+
+  assert.equal(getGroupKey(morningAtSpot), "14/03/26::Buổi sáng");
+  assert.equal(getGroupKey(eveningAtSameSpot), "14/03/26::Buổi tối");
+  assert.notEqual(getGroupKey(morningAtSpot), getGroupKey(eveningAtSameSpot));
+});

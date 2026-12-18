@@ -203,7 +203,7 @@ export function SettingsView() {
 
   return (
     <div className="min-h-dvh bg-[var(--paper-bg)] text-[var(--ink-primary)]">
-      <header className="border-b border-[var(--line-soft)] bg-[var(--paper-card)] px-4 py-3.5 sm:px-6">
+      <header className="ios-safe-top sticky top-0 z-20 border-b border-[var(--line-soft)] bg-[var(--paper-card)] px-4 pb-3.5 sm:px-6">
         <div className="mx-auto flex max-w-2xl items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <Link
@@ -364,7 +364,7 @@ export function SettingsView() {
                 </div>
                 <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-[var(--paper-muted)]">
                   <div
-                    className={`h-full rounded-full transition-all ${
+                    className={`h-full rounded-full transition-colors ${
                       isHigh ? "bg-[var(--danger)]" : "bg-[var(--accent-pine)]"
                     }`}
                     style={{ width: `${Math.max(2, pct)}%` }}

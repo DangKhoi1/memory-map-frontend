@@ -76,7 +76,7 @@ export function TripSubNav({
             <span
               key={tab.href}
               aria-disabled="true"
-              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold text-[var(--ink-muted)] opacity-45"
+              className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-2 text-xs font-semibold text-[var(--ink-muted)] opacity-45"
             >
               <Icon className="h-3.5 w-3.5" />
               <span>{tab.label}</span>
@@ -88,7 +88,7 @@ export function TripSubNav({
             key={tab.href}
             href={tab.href}
             aria-current={tab.active ? "page" : undefined}
-            className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+            className={`inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-2 text-xs font-semibold transition-colors ${
               tab.active
                 ? "bg-[var(--accent-pine)] text-[var(--on-accent)]"
                 : "text-[var(--ink-secondary)] hover:bg-[var(--paper-muted)] hover:text-[var(--ink-primary)]"

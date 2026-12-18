@@ -41,7 +41,7 @@ export function MyPlacesView() {
 
   return (
     <div className="min-h-dvh bg-[var(--paper-bg)] text-[var(--ink-primary)]">
-      <header className="border-b border-[var(--line-soft)] bg-[var(--paper-card)] px-4 py-3 sm:px-6">
+      <header className="ios-safe-top sticky top-0 z-20 border-b border-[var(--line-soft)] bg-[var(--paper-card)] px-4 pb-3 sm:px-6">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <Link

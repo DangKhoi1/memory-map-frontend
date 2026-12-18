@@ -364,12 +364,20 @@ export function MemoryWorkspace({ tripId }: { tripId: string }) {
       const missingGpsCount = parsedAll.filter(
         (p) => p.latitude === null || p.longitude === null
       ).length;
+      const unreadableHeicCount = parsedAll.filter(
+        (p) => p.isHeic && !p.thumbnailUrl && !p.storyUrl
+      ).length;
       const details: string[] = [];
       if (auto && auto.duplicateCount > 0) {
         details.push(`tự ẩn ${auto.duplicateCount} ảnh trùng`);
       }
       if (missingGpsCount > 0) {
         details.push(`${missingGpsCount} ảnh chưa có GPS`);
+      }
+      if (unreadableHeicCount > 0) {
+        details.push(
+          `${unreadableHeicCount} ảnh HEIC chưa hiển thị được trên trình duyệt này (nên dùng JPG hoặc Safari iOS)`
+        );
       }
       showToast(
         details.length > 0
@@ -786,7 +794,7 @@ export function MemoryWorkspace({ tripId }: { tripId: string }) {
   return (
     <div className="flex h-dvh w-full flex-col overflow-hidden bg-[var(--paper-bg)] text-[var(--ink-primary)]">
       {/* Thanh trên cùng */}
-      <header className="flex shrink-0 flex-nowrap items-center justify-between gap-2 border-b border-[var(--line-soft)] bg-[var(--paper-card)] px-3 py-2.5 sm:px-4">
+      <header className="ios-safe-top flex shrink-0 flex-nowrap items-center justify-between gap-2 border-b border-[var(--line-soft)] bg-[var(--paper-card)] px-3 pb-2.5 sm:px-4">
         <div className="flex min-w-0 flex-1 items-center gap-2">
           <Link
             href="/trips"

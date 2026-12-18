@@ -100,7 +100,7 @@ button:not(:disabled):active {
 html,
 body {
   margin: 0;
-  height: 100%;
+  min-height: 100%;
   overflow-x: clip;
   background-color: var(--paper-bg);
   color: var(--ink-primary);
@@ -110,8 +110,14 @@ body {
   touch-action: manipulation;
 }
 
-body {
-  padding-top: env(safe-area-inset-top, 0px);
+.ios-safe-top {
+  padding-top: max(0.75rem, env(safe-area-inset-top, 0px));
+}
+
+@media (min-width: 1024px) {
+  .ios-safe-top {
+    padding-top: 0.75rem;
+  }
 }
 
 @media (max-width: 767px) {

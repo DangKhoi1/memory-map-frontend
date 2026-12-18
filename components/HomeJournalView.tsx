@@ -166,7 +166,7 @@ export function HomeJournalView() {
   return (
     <AppShell>
       <div className="min-h-dvh bg-[var(--paper-bg)] text-[var(--ink-primary)]">
-        <header className="sticky top-0 z-20 border-b border-[var(--line-soft)] bg-[var(--paper-card)] px-4 py-3 sm:px-6">
+        <header className="ios-safe-top sticky top-0 z-20 border-b border-[var(--line-soft)] bg-[var(--paper-card)] px-4 pb-3 sm:px-6">
           <div className="mx-auto flex max-w-5xl items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-2.5">
               <Image
@@ -236,10 +236,7 @@ export function HomeJournalView() {
             <>
               {/* Welcome & Quick Action */}
               <section className="rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] p-5 sm:p-6">
-                <p className="text-xs font-semibold uppercase tracking-wider text-[var(--accent-pine)]">
-                  Không gian của bạn
-                </p>
-                <h2 className="mt-1 text-xl font-bold tracking-tight sm:text-2xl">
+                <h2 className="text-xl font-bold tracking-tight sm:text-2xl">
                   Chào bạn! Mỗi địa điểm đều giữ một câu chuyện.
                 </h2>
                 <p className="mt-1.5 max-w-2xl text-sm text-[var(--ink-secondary)]">
@@ -333,7 +330,7 @@ export function HomeJournalView() {
                           <img
                             src={item.photo.thumbnailUrl ?? item.photo.storyUrl!}
                             alt={item.photo.placeName || item.photo.fileName}
-                            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                            className="h-full w-full object-cover"
                           />
                         </div>
                         <div className="p-2.5">

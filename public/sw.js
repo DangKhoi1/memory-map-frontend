@@ -1,5 +1,13 @@
-const CACHE_NAME = "memory-map-shell-v2";
-const APP_SHELL = ["/", "/trips", "/settings", "/gps-test", "/story"];
+const CACHE_NAME = "memory-map-shell-v3";
+const APP_SHELL = [
+  "/",
+  "/trips",
+  "/map",
+  "/calendar",
+  "/explore",
+  "/story",
+  "/settings",
+];
 
 self.addEventListener("install", (event) => {
   if (self.location.hostname === "localhost" || self.location.hostname === "127.0.0.1") {
@@ -39,7 +47,11 @@ self.addEventListener("fetch", (event) => {
           caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)).catch(() => undefined);
           return res;
         })
-        .catch(() => caches.match(request).then((cached) => cached || caches.match("/trips")))
+        .catch(() =>
+          caches
+            .match(request)
+            .then((cached) => cached || caches.match("/") || caches.match("/trips"))
+        )
     );
     return;
   }

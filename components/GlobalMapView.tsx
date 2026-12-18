@@ -141,8 +141,8 @@ export function GlobalMapView() {
 
   return (
     <AppShell>
-      <div className="flex h-[calc(100dvh-58px)] flex-col bg-[var(--paper-bg)] text-[var(--ink-primary)] lg:h-dvh">
-        <header className="shrink-0 border-b border-[var(--line-soft)] bg-[var(--paper-card)] px-4 py-3 sm:px-6">
+      <div className="flex h-[calc(100dvh-58px-env(safe-area-inset-bottom,0px))] flex-col bg-[var(--paper-bg)] text-[var(--ink-primary)] lg:h-dvh">
+        <header className="ios-safe-top shrink-0 border-b border-[var(--line-soft)] bg-[var(--paper-card)] px-4 pb-3 sm:px-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h1 className="text-base font-bold leading-tight sm:text-lg">Bản đồ ký ức</h1>
@@ -155,7 +155,7 @@ export function GlobalMapView() {
               <button
                 type="button"
                 onClick={clearFilters}
-                className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[var(--line-soft)] bg-[var(--paper-bg)] px-2.5 py-1.5 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--paper-muted)]"
+                className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[var(--line-soft)] bg-[var(--paper-bg)] px-2.5 py-1.5 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--paper-muted)] focus-visible:outline-2 focus-visible:outline-[var(--accent-pine)] active:scale-[0.98]"
               >
                 <X className="h-3.5 w-3.5" />
                 Xóa bộ lọc

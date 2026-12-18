@@ -13,6 +13,7 @@ import {
   Map as MapIcon,
   Settings,
 } from "lucide-react";
+import { OfflineBanner } from "./OfflineBanner";
 import { ThemeToggle } from "./ThemeToggle";
 
 interface NavItem {
@@ -164,12 +165,15 @@ export function AppShell({
       </aside>
 
       {/* Main content */}
-      <div className="min-w-0 flex-1 pb-20 lg:pb-0">{children}</div>
+      <div className="min-w-0 flex-1 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] lg:pb-0">
+        <OfflineBanner />
+        {children}
+      </div>
 
       {/* Mobile 5-tab bottom navigation */}
       <nav
         aria-label="Điều hướng di động"
-        className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--line-soft)] bg-[var(--paper-card)]/95 backdrop-blur-md lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--line-soft)] bg-[var(--paper-card)] lg:hidden"
         style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }}
       >
         <div className="mx-auto grid max-w-lg grid-cols-5">

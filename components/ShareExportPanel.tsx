@@ -136,7 +136,11 @@ export function ShareExportPanel({
       a.download = `hanh-trinh-9x16.${extension}`;
       a.click();
       URL.revokeObjectURL(url);
-      setStatusMessage(`Đã xuất xong video dọc 9:16 (.${extension}).`);
+      setStatusMessage(
+        extension === "webm"
+          ? "Đã xuất xong video dọc 9:16 (.webm). Lưu ý: trên iPhone/Safari, file .webm có thể cần trình phát hỗ trợ."
+          : `Đã xuất xong video dọc 9:16 (.${extension}).`
+      );
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : "Không xuất được video.");
     } finally {
@@ -148,6 +152,10 @@ export function ShareExportPanel({
     if (publishingShare) return;
     setErrorMessage(null);
     setStatusMessage(null);
+    if (typeof navigator !== "undefined" && !navigator.onLine && supabaseShareProviderPlaceholder.isConfigured()) {
+      setErrorMessage("Bạn đang ngoại tuyến. Hãy kết nối mạng để tạo link chia sẻ công khai.");
+      return;
+    }
     setPublishingShare(true);
     try {
       const slug = `${tripId}-${Date.now().toString(36)}`;
