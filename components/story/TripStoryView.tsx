@@ -18,9 +18,9 @@ import {
   type MemoryPhoto,
   type TripRecord,
 } from "@/lib/db";
-import { getLightIndexFromHour, SeaAtmosphereCanvas } from "./SeaAtmosphereCanvas";
-import { StoryPlayer } from "./StoryPlayer";
-import { TailwindDropdown } from "./TailwindDropdown";
+import { getLightIndexFromHour, SeaAtmosphereCanvas } from "@/components/story/SeaAtmosphereCanvas";
+import { StoryPlayer } from "@/components/story/StoryPlayer";
+import { TailwindDropdown } from "@/components/ui/TailwindDropdown";
 
 export function TripStoryView({ tripId }: { tripId: string }) {
   const router = useRouter();

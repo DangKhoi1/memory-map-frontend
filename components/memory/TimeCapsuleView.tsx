@@ -4,8 +4,8 @@ import { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { ArrowLeft, Hourglass, Lock, LockOpen, Plus, Trash2 } from "lucide-react";
 import { formatDateDDMMYY, toIsoDate } from "@/lib/db";
-import { TailwindDatePicker } from "./TailwindDatePicker";
-import { ThemeToggle } from "./ThemeToggle";
+import { TailwindDatePicker } from "@/components/ui/TailwindDatePicker";
+import { ThemeToggle } from "@/components/layout/ThemeToggle";
 
 interface TimeCapsuleItem {
   id: string;

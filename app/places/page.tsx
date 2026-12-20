@@ -1,5 +1,5 @@
-import { AppShell } from "@/components/AppShell";
-import { MyPlacesView } from "@/components/MyPlacesView";
+import { AppShell } from "@/components/layout/AppShell";
+import { MyPlacesView } from "@/components/memory/MyPlacesView";
 
 export default function PlacesPage() {
   return (

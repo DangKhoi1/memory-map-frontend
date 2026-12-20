@@ -4,9 +4,9 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
-import { SeaAtmosphereCanvas } from "@/components/SeaAtmosphereCanvas";
-import { ThemeToggle } from "@/components/ThemeToggle";
-import { TripSlicerSlider, type SlicerTripItem } from "@/components/TripSlicerSlider";
+import { SeaAtmosphereCanvas } from "@/components/story/SeaAtmosphereCanvas";
+import { ThemeToggle } from "@/components/layout/ThemeToggle";
+import { TripSlicerSlider, type SlicerTripItem } from "@/components/story/TripSlicerSlider";
 import { formatDateDDMMYY, getAllTrips, getPhotosByTripId } from "@/lib/db";
 
 export default function StoryPickerPage() {

@@ -20,8 +20,8 @@ import {
   type GpxTrackPoint,
 } from "@/lib/gpxMatcher";
 import { lookupVietnamProvince } from "@/lib/provinces";
-import { JourneyMap } from "./JourneyMap";
-import { TripSubNav } from "./TripSubNav";
+import { JourneyMap } from "@/components/map/JourneyMap";
+import { TripSubNav } from "@/components/trips/TripSubNav";
 
 export function TripFixView({ tripId }: { tripId: string }) {
   const [photos, setPhotos] = useState<MemoryPhoto[]>([]);

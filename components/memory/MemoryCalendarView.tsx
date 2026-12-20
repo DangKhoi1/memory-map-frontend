@@ -5,7 +5,7 @@ import Link from "next/link";
 import { ArrowLeft, Calendar, ChevronLeft, ChevronRight, Clock, MapPin } from "lucide-react";
 import { formatDateDDMMYY, getTripLibraryData, type MemoryPhoto, type TripRecord } from "@/lib/db";
 import { buildCalendarDayMap } from "@/lib/memoryViews";
-import { ThemeToggle } from "./ThemeToggle";
+import { ThemeToggle } from "@/components/layout/ThemeToggle";
 
 const WEEKDAYS = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
 

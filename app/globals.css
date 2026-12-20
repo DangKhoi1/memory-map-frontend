@@ -30,10 +30,12 @@
   --paper-contour: rgba(217, 102, 59, 0.075);
   --paper-glow-warm: rgba(232, 176, 74, 0.12);
   --paper-glow-cool: rgba(31, 95, 91, 0.08);
+  --paper-noise: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='1' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.035'/%3E%3C/svg%3E");
 }
 
 @theme inline {
-  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-sans: var(--font-be-vietnam-pro), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-editorial: var(--font-lora), Georgia, serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
@@ -164,6 +166,7 @@ body {
 .journal-backdrop {
   background-color: var(--paper-bg);
   background-image:
+    var(--paper-noise),
     radial-gradient(circle at 1px 1px, var(--paper-dot) 1.25px, transparent 0),
     linear-gradient(to right, var(--paper-line) 1px, transparent 1px),
     linear-gradient(to bottom, var(--paper-line) 1px, transparent 1px),
@@ -183,7 +186,11 @@ body {
     ),
     radial-gradient(640px 420px at 92% 6%, var(--paper-glow-warm), transparent 70%),
     radial-gradient(560px 380px at 8% 88%, var(--paper-glow-cool), transparent 70%);
-  background-size: 24px 24px, 48px 48px, 48px 48px, 100% 100%, 100% 100%, 100% 100%, 100% 100%;
+  background-size: 200px 200px, 24px 24px, 48px 48px, 48px 48px, 100% 100%, 100% 100%, 100% 100%, 100% 100%;
+}
+
+.font-editorial {
+  font-family: var(--font-editorial);
 }
 
 @media print {
@@ -389,6 +396,129 @@ body {
 
 .ui-fade-in {
   animation: ui-fade-in 180ms ease-out both;
+}
+
+@keyframes card-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.animate-card-in {
+  animation: card-reveal 320ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation-delay: calc(var(--stagger, 0) * 45ms);
+}
+
+.surface-interactive {
+  transition-property: transform, border-color, box-shadow, background-color;
+  transition-duration: 200ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (hover: hover) {
+  .surface-interactive:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 12px 28px -8px rgba(43, 42, 51, 0.14);
+  }
+}
+
+.surface-interactive:active {
+  transform: scale(0.985);
+}
+
+.cta-shimmer {
+  position: relative;
+  overflow: hidden;
+}
+
+.cta-shimmer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    110deg,
+    transparent 25%,
+    rgba(255, 255, 255, 0.22) 50%,
+    transparent 75%
+  );
+  transform: translateX(-100%);
+  transition: transform 550ms cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+@media (hover: hover) {
+  .cta-shimmer:hover::after {
+    transform: translateX(100%);
+  }
+}
+
+/* Tactile Polaroid print card with organic tilt & spring lift */
+.polaroid-card {
+  position: relative;
+  transform: rotate(var(--tilt, 0deg));
+  transition: transform 280ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 180ms ease;
+}
+
+@media (hover: hover) {
+  .polaroid-card:hover {
+    transform: rotate(0deg) translateY(-4px) scale(1.02);
+    box-shadow: 0 16px 32px -10px rgba(43, 42, 51, 0.18);
+    z-index: 10;
+  }
+}
+
+.polaroid-card:active {
+  transform: rotate(0deg) scale(0.985);
+}
+
+/* Delicate translucent washi tape accent for featured journal memories */
+.washi-tape {
+  position: relative;
+}
+
+.washi-tape::before {
+  content: "";
+  position: absolute;
+  top: -7px;
+  left: 50%;
+  width: 58px;
+  height: 15px;
+  transform: translateX(-50%) rotate(-1.5deg);
+  background-color: var(--accent-mustard);
+  opacity: 0.55;
+  border-radius: 2px;
+  box-shadow: 0 1px 3px rgba(43, 42, 51, 0.12);
+  pointer-events: none;
+  z-index: 5;
+}
+
+/* Subtle travel stamp / ticket-stub metadata badge */
+.stamp-badge {
+  border: 1px dashed var(--line-soft);
+  background-color: var(--paper-bg);
+}
+
+/* Progressive CSS Scroll-Driven card reveal (safe static fallback for older iOS) */
+.scroll-reveal {
+  opacity: 1;
+  transform: none;
+}
+
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .scroll-reveal {
+      animation: card-reveal linear backwards;
+      animation-timeline: view();
+      animation-range: entry 0% cover 26%;
+    }
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

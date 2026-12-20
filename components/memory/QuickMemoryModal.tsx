@@ -13,8 +13,8 @@ import {
 } from "@/lib/db";
 import { parsePhotoForMemoryMap } from "@/lib/exifReader";
 import { lookupVietnamProvince } from "@/lib/provinces";
-import { TailwindDatePicker } from "./TailwindDatePicker";
-import { TailwindDropdown } from "./TailwindDropdown";
+import { TailwindDatePicker } from "@/components/ui/TailwindDatePicker";
+import { TailwindDropdown } from "@/components/ui/TailwindDropdown";
 
 interface QuickMemoryModalProps {
   trips: TripRecord[];

@@ -11,7 +11,7 @@ import {
   MapPin,
 } from "lucide-react";
 import { getTripLibraryData } from "@/lib/db";
-import { AppShell } from "./AppShell";
+import { AppShell } from "@/components/layout/AppShell";
 
 export function ExploreHubView() {
   const [stats, setStats] = useState({
@@ -125,7 +125,7 @@ export function ExploreHubView() {
 
   return (
     <AppShell>
-      <div className="journal-backdrop min-h-dvh text-[var(--ink-primary)]">
+      <div className="min-h-full text-[var(--ink-primary)]">
         <header className="ios-safe-top sticky top-0 z-20 border-b border-[var(--line-soft)] bg-[var(--paper-card)] px-4 pb-3 sm:px-6">
           <div className="mx-auto max-w-5xl">
             <h1 className="text-base font-bold leading-tight sm:text-lg">Khám phá ký ức</h1>
@@ -137,13 +137,14 @@ export function ExploreHubView() {
 
         <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            {cards.map((card) => {
+            {cards.map((card, idx) => {
               const Icon = card.icon;
               return (
                 <Link
                   key={card.href}
                   href={card.href}
-                  className="group flex flex-col justify-between rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] p-5 transition-colors hover:border-[var(--accent-pine)]"
+                  style={{ "--stagger": idx } as React.CSSProperties}
+                  className="animate-card-in surface-interactive group flex flex-col justify-between rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] p-5 hover:border-[var(--accent-pine)]"
                 >
                   <div>
                     <div className="flex items-start justify-between gap-3">

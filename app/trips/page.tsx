@@ -1,4 +1,4 @@
-import { TripsLibrary } from "@/components/TripsLibrary";
+import { TripsLibrary } from "@/components/trips/TripsLibrary";
 
 export default function TripsPage() {
   return <TripsLibrary />;

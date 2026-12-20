@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { MemoryBookView } from "@/components/MemoryBookView";
+import { MemoryBookView } from "@/components/trips/MemoryBookView";
 
 async function TripBookContent({
   params,

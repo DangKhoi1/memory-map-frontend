@@ -7,7 +7,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import { ArrowLeft, CheckCircle2, Compass, MapPin } from "lucide-react";
 import { getTripLibraryData, type TripRecord } from "@/lib/db";
 import { VN_PROVINCES_2025, type ProvinceAnchor } from "@/lib/provinces";
-import { ThemeToggle } from "./ThemeToggle";
+import { ThemeToggle } from "@/components/layout/ThemeToggle";
 
 interface VisitedProvinceInfo {
   province: ProvinceAnchor;

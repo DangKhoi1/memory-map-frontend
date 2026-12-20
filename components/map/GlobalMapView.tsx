@@ -11,9 +11,9 @@ import {
   type PlaceCategory,
   type TripRecord,
 } from "@/lib/db";
-import { AppShell } from "./AppShell";
-import { JourneyMap } from "./JourneyMap";
-import { TailwindDropdown } from "./TailwindDropdown";
+import { AppShell } from "@/components/layout/AppShell";
+import { JourneyMap } from "@/components/map/JourneyMap";
+import { TailwindDropdown } from "@/components/ui/TailwindDropdown";
 
 export function GlobalMapView() {
   const [libraryData, setLibraryData] = useState<
@@ -142,7 +142,7 @@ export function GlobalMapView() {
   return (
     <AppShell>
       <div className="flex h-[calc(100dvh-58px-env(safe-area-inset-bottom,0px))] flex-col bg-[var(--paper-bg)] text-[var(--ink-primary)] lg:h-dvh">
-        <header className="ios-safe-top shrink-0 border-b border-[var(--line-soft)] bg-[var(--paper-card)] px-4 pb-3 sm:px-6">
+        <header className="ios-safe-top relative z-20 shrink-0 border-b border-[var(--line-soft)] bg-[var(--paper-card)] px-4 pb-3 sm:px-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h1 className="text-base font-bold leading-tight sm:text-lg">Bản đồ ký ức</h1>

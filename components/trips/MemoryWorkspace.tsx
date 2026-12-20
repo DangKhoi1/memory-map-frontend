@@ -62,11 +62,11 @@ import { parsePhotoForMemoryMap } from "@/lib/exifReader";
 import { lookupVietnamProvince } from "@/lib/provinces";
 import { createSampleDalatTrip } from "@/lib/sampleTrip";
 import { runJourneyAutomation } from "@/lib/tripAutomation";
-import { JourneyMap } from "./JourneyMap";
-import { NewPlaceModal } from "./NewPlaceModal";
-import { TailwindDatePicker } from "./TailwindDatePicker";
-import { ThemeToggle } from "./ThemeToggle";
-import { TripSubNav } from "./TripSubNav";
+import { JourneyMap } from "@/components/map/JourneyMap";
+import { NewPlaceModal } from "@/components/map/NewPlaceModal";
+import { TailwindDatePicker } from "@/components/ui/TailwindDatePicker";
+import { ThemeToggle } from "@/components/layout/ThemeToggle";
+import { TripSubNav } from "@/components/trips/TripSubNav";
 
 type PinTarget =
   | { type: "photo"; photoId: string; label: string }

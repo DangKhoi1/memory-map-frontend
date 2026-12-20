@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { type CSSProperties, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, ArrowUpDown, Calendar, CloudSun, MapPin, Search, X } from "lucide-react";
+import { ArrowLeft, Calendar, CloudSun, MapPin, Search, X } from "lucide-react";
 import {
   formatDateDDMMYY,
   formatDateTimeDDMMYY,
@@ -12,9 +12,9 @@ import {
   type TripRecord,
 } from "@/lib/db";
 import { filterTimelineEntries } from "@/lib/memoryViews";
-import { TailwindDatePicker } from "./TailwindDatePicker";
-import { TailwindDropdown } from "./TailwindDropdown";
-import { ThemeToggle } from "./ThemeToggle";
+import { TailwindDatePicker } from "@/components/ui/TailwindDatePicker";
+import { TailwindDropdown } from "@/components/ui/TailwindDropdown";
+import { ThemeToggle } from "@/components/layout/ThemeToggle";
 
 export function MemoryTimelineView() {
   const [library, setLibrary] = useState<Array<{ trip: TripRecord; photos: MemoryPhoto[] }>>([]);
@@ -51,6 +51,26 @@ export function MemoryTimelineView() {
       }),
     [library, query, tripFilter, dateFrom, dateTo, sortOrder]
   );
+
+  const totalCount = useMemo(
+    () =>
+      library.reduce(
+        (sum, { photos }) => sum + photos.filter((photo) => !photo.isDuplicate).length,
+        0
+      ),
+    [library]
+  );
+
+  const hasActiveFilters = Boolean(
+    query.trim() || tripFilter !== "all" || dateFrom || dateTo
+  );
+
+  function resetFilters() {
+    setQuery("");
+    setTripFilter("all");
+    setDateFrom("");
+    setDateTo("");
+  }
 
   const groupedByDay = useMemo(() => {
     const map = new Map<string, typeof entries>();
@@ -155,15 +175,39 @@ export function MemoryTimelineView() {
               onChange={setDateTo}
               className="min-w-[130px] flex-1"
             />
-            <button
-              type="button"
-              onClick={() => setSortOrder((s) => (s === "desc" ? "asc" : "desc"))}
-              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-[var(--line-soft)] bg-[var(--paper-bg)] px-3 text-sm font-semibold text-[var(--ink-primary)] hover:bg-[var(--paper-muted)] sm:h-8 sm:text-xs"
-            >
-              <ArrowUpDown className="h-3.5 w-3.5 text-[var(--accent-pine)]" />
-              {sortOrder === "desc" ? "Mới → Cũ" : "Cũ → Mới"}
-            </button>
+            <TailwindDropdown
+              value={sortOrder}
+              options={[
+                { value: "desc", label: "Mới nhất" },
+                { value: "asc", label: "Cũ nhất" },
+              ]}
+              onChange={(value) => setSortOrder(value === "asc" ? "asc" : "desc")}
+              ariaLabel="Sắp xếp theo thời gian"
+              compact
+              align="right"
+              className="w-32 shrink-0"
+            />
           </div>
+
+          {loaded && (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--line-soft)] pt-2 text-xs text-[var(--ink-muted)]">
+              <span className="font-medium tabular-nums">
+                {hasActiveFilters
+                  ? `${entries.length} / ${totalCount} ký ức`
+                  : `${entries.length} ký ức · ${groupedByDay.length} ngày`}
+              </span>
+              {hasActiveFilters && entries.length > 0 && (
+                <button
+                  type="button"
+                  onClick={resetFilters}
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 font-semibold text-[var(--accent-pine)] hover:bg-[var(--accent-pine-bg)]"
+                >
+                  <X className="h-3 w-3" />
+                  Xóa bộ lọc
+                </button>
+              )}
+            </div>
+          )}
         </section>
 
         {!loaded ? (
@@ -171,7 +215,7 @@ export function MemoryTimelineView() {
             Đang tải dòng thời gian…
           </p>
         ) : groupedByDay.length === 0 ? (
-          <div className="flex flex-col items-center rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] p-8 text-center">
+          <div className="animate-card-in flex flex-col items-center rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] p-8 text-center">
             <img
               src="/assets/illustrations/empty-search.jpg"
               alt="Không có ký ức phù hợp"
@@ -180,24 +224,39 @@ export function MemoryTimelineView() {
             <p className="mt-3 text-sm font-semibold text-[var(--ink-secondary)]">
               Chưa có ký ức nào phù hợp bộ lọc hiện tại.
             </p>
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={resetFilters}
+                className="mt-4 inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-[var(--accent-pine)] bg-[var(--accent-pine-bg)] px-4 text-xs font-semibold text-[var(--accent-pine)] hover:bg-[var(--paper-muted)]"
+              >
+                <X className="h-3.5 w-3.5" />
+                Xóa bộ lọc
+              </button>
+            )}
           </div>
         ) : (
           <div className="space-y-6">
-            {groupedByDay.map((day) => (
-              <section key={day.dayLabel} className="space-y-3">
+            {groupedByDay.map((day, dayIndex) => (
+              <section
+                key={day.dayLabel}
+                style={{ "--stagger": Math.min(dayIndex, 10) } as CSSProperties}
+                className="animate-card-in space-y-3"
+              >
                 <div className="inline-flex items-center gap-2 rounded-full border border-[var(--line-soft)] bg-[var(--paper-card)] px-3.5 py-1 text-xs font-bold tabular-nums">
                   <Calendar className="h-3.5 w-3.5 text-[var(--accent-amber)]" />
                   Ngày {day.dayLabel}
                 </div>
 
                 <div className="space-y-3 border-l-2 border-[var(--line-soft)] pl-4">
-                  {day.items.map(({ tripId, tripTitle, photo }) => {
+                  {day.items.map(({ tripId, tripTitle, photo }, itemIndex) => {
                     const imgSrc = photo.storyUrl ?? photo.thumbnailUrl;
                     return (
                       <Link
                         key={`${tripId}-${photo.id}`}
                         href={`/trips/${tripId}?focus=${encodeURIComponent(photo.id)}`}
-                        className="flex flex-col gap-3 rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] p-3.5 transition-colors hover:border-[var(--accent-pine)] sm:flex-row sm:items-center"
+                        style={{ "--stagger": Math.min(dayIndex * 2 + itemIndex, 12) } as CSSProperties}
+                        className="animate-card-in surface-interactive flex flex-col gap-3 rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] p-3.5 hover:border-[var(--accent-pine)] sm:flex-row sm:items-center"
                       >
                         {imgSrc && (
                           <img

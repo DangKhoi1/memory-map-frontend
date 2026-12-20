@@ -1,17 +1,27 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import Link from "next/link";
-import { ArrowLeft, Calendar, Columns2, MapPin, Search, X } from "lucide-react";
+import { ArrowLeft, Calendar, Columns2, MapPin, RotateCcw, Search, X } from "lucide-react";
 import { formatDateDDMMYY, getTripLibraryData, type MemoryPhoto, type TripRecord } from "@/lib/db";
 import { aggregateMyPlaces } from "@/lib/myPlaces";
-import { ThemeToggle } from "./ThemeToggle";
+import { TailwindDropdown, type DropdownOption } from "@/components/ui/TailwindDropdown";
+import { ThemeToggle } from "@/components/layout/ThemeToggle";
+
+type PlaceSortKey = "most-visited" | "recent" | "name";
+
+const SORT_OPTIONS: DropdownOption[] = [
+  { value: "most-visited", label: "Ghé nhiều nhất" },
+  { value: "recent", label: "Ghé gần nhất" },
+  { value: "name", label: "Tên A-Z" },
+];
 
 export function MyPlacesView() {
   const [library, setLibrary] = useState<Array<{ trip: TripRecord; photos: MemoryPhoto[] }>>([]);
   const [loaded, setLoaded] = useState(false);
   const [query, setQuery] = useState("");
   const [onlyRevisited, setOnlyRevisited] = useState(false);
+  const [sortBy, setSortBy] = useState<PlaceSortKey>("most-visited");
 
   useEffect(() => {
     let cancelled = false;
@@ -31,13 +41,30 @@ export function MyPlacesView() {
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return places.filter((place) => {
+    const matches = places.filter((place) => {
       if (onlyRevisited && place.visitCount < 2) return false;
       if (!q) return true;
       const haystack = [place.name, place.provinceNew ?? ""].join(" ").toLowerCase();
       return haystack.includes(q);
     });
-  }, [places, query, onlyRevisited]);
+
+    return [...matches].sort((a, b) => {
+      if (sortBy === "recent") {
+        return b.lastVisitedMs - a.lastVisitedMs || b.visitCount - a.visitCount;
+      }
+      if (sortBy === "name") {
+        return a.name.localeCompare(b.name, "vi", { sensitivity: "base" });
+      }
+      return b.visitCount - a.visitCount || b.lastVisitedMs - a.lastVisitedMs;
+    });
+  }, [places, query, onlyRevisited, sortBy]);
+
+  const hasActiveFilters = query.trim().length > 0 || onlyRevisited;
+
+  function resetFilters() {
+    setQuery("");
+    setOnlyRevisited(false);
+  }
 
   return (
     <div className="journal-backdrop min-h-dvh text-[var(--ink-primary)]">
@@ -85,17 +112,29 @@ export function MyPlacesView() {
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={() => setOnlyRevisited((v) => !v)}
-            className={`cursor-pointer rounded-xl px-3.5 py-2 text-sm font-semibold transition-colors sm:py-1.5 sm:text-xs ${
-              onlyRevisited
-                ? "bg-[var(--accent-pine)] text-[var(--on-accent)]"
-                : "border border-[var(--line-soft)] bg-[var(--paper-bg)] text-[var(--ink-secondary)] hover:bg-[var(--paper-muted)]"
-            }`}
-          >
-            Đã quay lại ≥ 2 lần
-          </button>
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:shrink-0">
+            <button
+              type="button"
+              onClick={() => setOnlyRevisited((v) => !v)}
+              aria-pressed={onlyRevisited}
+              className={`cursor-pointer rounded-xl px-3.5 py-2 text-sm font-semibold transition-colors sm:py-1.5 sm:text-xs ${
+                onlyRevisited
+                  ? "bg-[var(--accent-pine)] text-[var(--on-accent)]"
+                  : "border border-[var(--line-soft)] bg-[var(--paper-bg)] text-[var(--ink-secondary)] hover:bg-[var(--paper-muted)]"
+              }`}
+            >
+              Đã quay lại ≥ 2 lần
+            </button>
+
+            <TailwindDropdown
+              value={sortBy}
+              options={SORT_OPTIONS}
+              onChange={(val) => setSortBy(val as PlaceSortKey)}
+              ariaLabel="Sắp xếp địa điểm"
+              align="right"
+              className="w-full sm:w-44"
+            />
+          </div>
         </div>
 
         {!loaded ? (
@@ -110,12 +149,31 @@ export function MyPlacesView() {
               className="w-28 rounded-2xl border border-[var(--line-soft)] object-cover"
             />
             <p className="mt-3 text-sm font-medium text-[var(--ink-secondary)]">
-              Chưa có địa điểm nào phù hợp bộ lọc này.
+              {hasActiveFilters
+                ? "Chưa có địa điểm nào phù hợp bộ lọc này."
+                : "Chưa có địa điểm nào được ghi nhận từ thư viện ảnh của bạn."}
             </p>
+            {hasActiveFilters ? (
+              <button
+                type="button"
+                onClick={resetFilters}
+                className="mt-4 inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[var(--accent-pine)] px-4 py-2 text-xs font-semibold text-[var(--on-accent)] transition-colors hover:opacity-90"
+              >
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                Xóa bộ lọc
+              </button>
+            ) : (
+              <Link
+                href="/trips"
+                className="mt-4 inline-flex items-center gap-1.5 rounded-xl border border-[var(--line-soft)] bg-[var(--paper-bg)] px-4 py-2 text-xs font-semibold text-[var(--ink-primary)] hover:border-[var(--accent-pine)]"
+              >
+                Xem các chuyến đi
+              </Link>
+            )}
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            {filtered.map((place) => {
+            {filtered.map((place, index) => {
               const firstPhoto = place.visits.find((v) => v.photo.thumbnailUrl || v.photo.storyUrl);
               const lastPhoto = [...place.visits]
                 .reverse()
@@ -126,7 +184,8 @@ export function MyPlacesView() {
               return (
                 <article
                   key={place.id}
-                  className="flex flex-col justify-between rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] p-4"
+                  style={{ "--stagger": Math.min(index, 12) } as CSSProperties}
+                  className="animate-card-in surface-interactive flex flex-col justify-between rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] p-4"
                 >
                   <div>
                     <div className="flex items-start justify-between gap-2">

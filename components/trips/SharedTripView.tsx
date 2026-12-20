@@ -5,7 +5,7 @@ import Link from "next/link";
 import { ArrowLeft, Calendar, MapPin, ShieldCheck } from "lucide-react";
 import { formatDateDDMMYY } from "@/lib/db";
 import { supabaseShareProviderPlaceholder, type SharedTripManifest } from "@/lib/shareStorage";
-import { ThemeToggle } from "@/components/ThemeToggle";
+import { ThemeToggle } from "@/components/layout/ThemeToggle";
 
 export function SharedTripView({ slug }: { slug: string }) {
   const [manifest, setManifest] = useState<SharedTripManifest | null>(null);

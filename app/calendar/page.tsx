@@ -1,5 +1,5 @@
-import { AppShell } from "@/components/AppShell";
-import { MemoryCalendarView } from "@/components/MemoryCalendarView";
+import { AppShell } from "@/components/layout/AppShell";
+import { MemoryCalendarView } from "@/components/memory/MemoryCalendarView";
 
 export default function CalendarPage() {
   return (

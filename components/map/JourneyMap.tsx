@@ -48,7 +48,7 @@ import {
   type VoiceRecorderSession,
 } from "@/lib/voiceRecorder";
 import { fetchHistoricalWeather } from "@/lib/weather";
-import { TailwindDropdown } from "./TailwindDropdown";
+import { TailwindDropdown } from "@/components/ui/TailwindDropdown";
 
 export type MapViewMode = "street" | "satellite";
 

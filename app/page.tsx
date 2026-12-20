@@ -4,8 +4,8 @@ import { useEffect, useState } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { ImagePlus, ShieldCheck, Sparkles } from "lucide-react";
-import { HomeJournalView } from "@/components/HomeJournalView";
-import { ThemeToggle } from "@/components/ThemeToggle";
+import { HomeJournalView } from "@/components/memory/HomeJournalView";
+import { ThemeToggle } from "@/components/layout/ThemeToggle";
 import {
   createTrip,
   formatDateDDMMYY,
@@ -52,14 +52,31 @@ export default function HomePage() {
   const [stepIdx, setStepIdx] = useState(0);
 
   useEffect(() => {
+    let settled = false;
+    const fallbackTimer = window.setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        setChecking(false);
+      }
+    }, 2500);
+
     void getAllTrips()
       .then((trips) => {
+        if (settled) return;
+        settled = true;
         setHasTrips(trips.length > 0);
         setChecking(false);
       })
       .catch(() => {
+        if (settled) return;
+        settled = true;
         setChecking(false);
       });
+
+    return () => {
+      settled = true;
+      window.clearTimeout(fallbackTimer);
+    };
   }, []);
 
   async function handleStartBlank() {

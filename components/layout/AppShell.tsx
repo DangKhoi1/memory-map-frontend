@@ -13,8 +13,8 @@ import {
   Map as MapIcon,
   Settings,
 } from "lucide-react";
-import { OfflineBanner } from "./OfflineBanner";
-import { ThemeToggle } from "./ThemeToggle";
+import { OfflineBanner } from "@/components/layout/OfflineBanner";
+import { ThemeToggle } from "@/components/layout/ThemeToggle";
 
 interface NavItem {
   href: string;
@@ -165,7 +165,7 @@ export function AppShell({
       </aside>
 
       {/* Main content */}
-      <div className="min-w-0 flex-1 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] lg:pb-0">
+      <div className="journal-backdrop min-w-0 flex-1 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] lg:pb-0">
         <OfflineBanner />
         {children}
       </div>

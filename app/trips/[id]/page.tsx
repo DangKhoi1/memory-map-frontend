@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { MemoryWorkspace } from "@/components/MemoryWorkspace";
+import { MemoryWorkspace } from "@/components/trips/MemoryWorkspace";
 
 async function TripDetailContent({
   params,

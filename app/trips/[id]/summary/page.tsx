@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { TripSummaryView } from "@/components/TripSummaryView";
+import { TripSummaryView } from "@/components/trips/TripSummaryView";
 
 async function TripSummaryContent({
   params,

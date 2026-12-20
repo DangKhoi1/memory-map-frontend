@@ -1,5 +1,5 @@
-import { AppShell } from "@/components/AppShell";
-import { TimeCapsuleView } from "@/components/TimeCapsuleView";
+import { AppShell } from "@/components/layout/AppShell";
+import { TimeCapsuleView } from "@/components/memory/TimeCapsuleView";
 
 export default function CapsulePage() {
   return (

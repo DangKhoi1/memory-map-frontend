@@ -23,7 +23,7 @@ import {
   type MemoryPhoto,
   type TripSettings,
 } from "@/lib/db";
-import { TailwindDropdown } from "./TailwindDropdown";
+import { TailwindDropdown } from "@/components/ui/TailwindDropdown";
 import {
   computeSummaryStats,
   exportStoryVideo9x16,

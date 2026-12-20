@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { SharedTripView } from "@/components/SharedTripView";
+import { SharedTripView } from "@/components/trips/SharedTripView";
 
 async function SharedTripContent({
   params,

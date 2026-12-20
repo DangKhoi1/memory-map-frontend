@@ -5,8 +5,8 @@ import { ImagePlus, MapPin, X } from "lucide-react";
 import { formatDateDDMMYY, PLACE_CATEGORIES, toIsoDate, type PlaceCategory } from "@/lib/db";
 import { parsePhotoForMemoryMap } from "@/lib/exifReader";
 import { lookupVietnamProvince } from "@/lib/provinces";
-import { TailwindDatePicker } from "./TailwindDatePicker";
-import { TailwindDropdown } from "./TailwindDropdown";
+import { TailwindDatePicker } from "@/components/ui/TailwindDatePicker";
+import { TailwindDropdown } from "@/components/ui/TailwindDropdown";
 
 interface NewPlaceModalProps {
   latitude: number;

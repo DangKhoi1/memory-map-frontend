@@ -30,10 +30,10 @@ import {
   type TripRecord,
 } from "@/lib/db";
 import { createSampleDalatTrip } from "@/lib/sampleTrip";
-import { AppShell } from "./AppShell";
-import { TailwindDropdown } from "./TailwindDropdown";
-import { ThemeToggle } from "./ThemeToggle";
-import { TripWizardModal } from "./TripWizardModal";
+import { AppShell } from "@/components/layout/AppShell";
+import { TailwindDropdown } from "@/components/ui/TailwindDropdown";
+import { ThemeToggle } from "@/components/layout/ThemeToggle";
+import { TripWizardModal } from "@/components/trips/TripWizardModal";
 
 interface TripCardData {
   trip: TripRecord;
@@ -260,7 +260,7 @@ export function TripsLibrary() {
 
   return (
     <AppShell>
-      <div className="journal-backdrop min-h-dvh text-[var(--ink-primary)]">
+      <div className="min-h-full text-[var(--ink-primary)]">
         <header className="ios-safe-top sticky top-0 z-20 border-b border-[var(--line-soft)] bg-[var(--paper-card)] px-4 pb-3 sm:px-6">
           <div className="mx-auto flex max-w-5xl items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-2.5">
@@ -298,7 +298,7 @@ export function TripsLibrary() {
                 type="button"
                 disabled={creating}
                 onClick={() => setWizardOpen(true)}
-                className="inline-flex h-9 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl bg-[var(--accent-pine)] px-3.5 text-xs font-semibold text-[var(--on-accent)] transition-opacity hover:opacity-95 disabled:opacity-50 sm:text-sm"
+                className="cta-shimmer inline-flex h-9 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl bg-[var(--accent-pine)] px-3.5 text-xs font-semibold text-[var(--on-accent)] shadow-xs transition-opacity hover:opacity-95 disabled:opacity-50 sm:text-sm"
               >
                 <Plus className="h-4 w-4" />
                 Hành trình mới
@@ -469,13 +469,14 @@ export function TripsLibrary() {
                 </section>
               ) : (
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                  {filteredCards.map((card) => {
+                  {filteredCards.map((card, idx) => {
                     const isMenuOpen = openMenuTripId === card.trip.id;
                     return (
                       <article
                         key={card.trip.id}
                         onClick={() => router.push(`/trips/${card.trip.id}`)}
-                        className="holo-card group relative flex min-h-[220px] cursor-pointer flex-col rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] hover:border-[var(--accent-pine)]"
+                        style={{ "--stagger": idx } as React.CSSProperties}
+                        className="animate-card-in surface-interactive group relative flex min-h-[220px] cursor-pointer flex-col rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] hover:border-[var(--accent-pine)]"
                       >
                         <div className="relative h-36 w-full rounded-t-2xl bg-[var(--paper-muted)]">
                           <img
@@ -493,8 +494,8 @@ export function TripsLibrary() {
                               <h2 className="truncate text-sm font-bold text-[var(--ink-primary)]">
                                 {card.trip.title}
                               </h2>
-                              <p className="mt-1 inline-flex items-center gap-1.5 text-xs text-[var(--ink-muted)] tabular-nums">
-                                <Calendar className="h-3.5 w-3.5 text-[var(--accent-amber)]" />
+                              <p className="stamp-badge mt-1.5 inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-[11px] font-medium text-[var(--ink-secondary)] tabular-nums">
+                                <Calendar className="h-3 w-3 text-[var(--accent-amber)]" />
                                 {card.dateRange}
                               </p>
                             </div>

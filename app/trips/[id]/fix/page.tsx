@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { TripFixView } from "@/components/TripFixView";
+import { TripFixView } from "@/components/trips/TripFixView";
 
 async function TripFixContent({
   params,

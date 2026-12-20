@@ -12,8 +12,10 @@ import {
   History,
   MapPin,
   Plus,
+  RefreshCw,
   RotateCcw,
   Settings,
+  Sparkles,
   Zap,
 } from "lucide-react";
 import {
@@ -22,10 +24,14 @@ import {
   type MemoryPhoto,
   type TripRecord,
 } from "@/lib/db";
-import { AppShell } from "./AppShell";
-import { QuickMemoryModal } from "./QuickMemoryModal";
-import { ThemeToggle } from "./ThemeToggle";
-import { TripWizardModal } from "./TripWizardModal";
+import {
+  buildRediscoveryCandidates,
+  pickRediscoveryMemory,
+} from "@/lib/memoryViews";
+import { AppShell } from "@/components/layout/AppShell";
+import { QuickMemoryModal } from "@/components/memory/QuickMemoryModal";
+import { ThemeToggle } from "@/components/layout/ThemeToggle";
+import { TripWizardModal } from "@/components/trips/TripWizardModal";
 
 interface RecentMemoryItem {
   tripId: string;
@@ -42,6 +48,7 @@ export function HomeJournalView() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [quickMemoryOpen, setQuickMemoryOpen] = useState(false);
   const [wizardOpen, setWizardOpen] = useState(false);
+  const [rediscoveryOffset, setRediscoveryOffset] = useState(0);
 
   const loadData = useCallback(async () => {
     try {
@@ -151,11 +158,17 @@ export function HomeJournalView() {
       };
     });
 
+    const rediscoveryCandidates = buildRediscoveryCandidates(libraryData);
+    const rediscoverySeed =
+      todayYear * 10000 + (todayMonth + 1) * 100 + todayDate;
+
     return {
       totalTrips: libraryData.length,
       totalPhotos: allActivePhotos.length,
       totalProvinces: provinces.size,
       onThisDay,
+      rediscoveryCandidates,
+      rediscoverySeed,
       recentMemories,
       recentTrips,
       activeDaysThisMonth,
@@ -163,9 +176,16 @@ export function HomeJournalView() {
     };
   }, [libraryData]);
 
+  const activeRediscovery = !summary.onThisDay
+    ? pickRediscoveryMemory(
+        summary.rediscoveryCandidates,
+        summary.rediscoverySeed + rediscoveryOffset
+      )
+    : null;
+
   return (
     <AppShell>
-      <div className="journal-backdrop min-h-dvh text-[var(--ink-primary)]">
+      <div className="min-h-full text-[var(--ink-primary)]">
         <header className="ios-safe-top sticky top-0 z-20 border-b border-[var(--line-soft)] bg-[var(--paper-card)] px-4 pb-3 sm:px-6">
           <div className="mx-auto flex max-w-5xl items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-2.5">
@@ -235,8 +255,8 @@ export function HomeJournalView() {
           ) : (
             <>
               {/* Welcome & Quick Action */}
-              <section className="rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] p-5 sm:p-6">
-                <h2 className="text-xl font-bold tracking-tight sm:text-2xl">
+              <section className="animate-card-in rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] p-5 shadow-xs sm:p-6">
+                <h2 className="font-editorial text-xl font-bold leading-snug tracking-tight sm:text-2xl">
                   Chào bạn! Mỗi địa điểm đều giữ một câu chuyện.
                 </h2>
                 <p className="mt-1.5 max-w-2xl text-sm text-[var(--ink-secondary)]">
@@ -247,7 +267,7 @@ export function HomeJournalView() {
                   <button
                     type="button"
                     onClick={() => setQuickMemoryOpen(true)}
-                    className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[var(--accent-pine)] px-4 py-2.5 text-sm font-semibold text-[var(--on-accent)] transition-opacity hover:opacity-95"
+                    className="cta-shimmer inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[var(--accent-pine)] px-4 py-2.5 text-sm font-semibold text-[var(--on-accent)] shadow-xs transition-opacity hover:opacity-95 active:scale-[0.98]"
                   >
                     <Zap className="h-4 w-4" />
                     Lưu ký ức nhanh
@@ -270,12 +290,12 @@ export function HomeJournalView() {
                 </div>
               </section>
 
-              {/* On This Day */}
-              {summary.onThisDay && (
-                <section>
+              {/* On This Day / Memory Rediscovery */}
+              {summary.onThisDay ? (
+                <section className="pt-2">
                   <Link
                     href={`/trips/${summary.onThisDay.tripId}`}
-                    className="flex items-center gap-4 rounded-2xl border border-[var(--accent-amber)]/40 bg-[var(--accent-amber-bg)]/55 p-4 transition-colors hover:border-[var(--accent-amber)]"
+                    className="washi-tape surface-interactive flex items-center gap-4 rounded-2xl border border-[var(--accent-amber)]/40 bg-[var(--accent-amber-bg)]/55 p-4 hover:border-[var(--accent-amber)]"
                   >
                     <img
                       src={
@@ -304,13 +324,61 @@ export function HomeJournalView() {
                     <ArrowRight className="h-4 w-4 shrink-0 text-[var(--ink-muted)]" />
                   </Link>
                 </section>
-              )}
+              ) : activeRediscovery ? (
+                <section className="pt-2">
+                  <div className="washi-tape surface-interactive flex flex-wrap items-center gap-3 rounded-2xl border border-[var(--accent-amber)]/40 bg-[var(--accent-amber-bg)]/55 p-4 hover:border-[var(--accent-amber)] sm:flex-nowrap sm:gap-4">
+                    <Link
+                      href={`/trips/${activeRediscovery.tripId}?focus=${encodeURIComponent(activeRediscovery.photo.id)}`}
+                      className="flex min-w-0 flex-1 items-center gap-4"
+                    >
+                      <img
+                        src={
+                          activeRediscovery.photo.thumbnailUrl ??
+                          activeRediscovery.photo.storyUrl!
+                        }
+                        alt={
+                          activeRediscovery.photo.placeName ||
+                          activeRediscovery.photo.fileName
+                        }
+                        className="h-16 w-16 shrink-0 rounded-xl object-cover"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--accent-amber)]">
+                          <Sparkles className="h-3.5 w-3.5" />
+                          Nhắc lại kỷ niệm
+                        </p>
+                        <p className="mt-0.5 truncate text-sm font-bold text-[var(--ink-primary)]">
+                          {activeRediscovery.photo.placeName ||
+                            activeRediscovery.photo.caption ||
+                            activeRediscovery.tripTitle}
+                        </p>
+                        <p className="truncate text-xs text-[var(--ink-secondary)]">
+                          {Number.isFinite(activeRediscovery.photo.capturedAtMs)
+                            ? `${formatDateDDMMYY(activeRediscovery.photo.capturedAtMs)} · ${activeRediscovery.tripTitle}`
+                            : activeRediscovery.tripTitle}
+                        </p>
+                      </div>
+                      <ArrowRight className="h-4 w-4 shrink-0 text-[var(--ink-muted)]" />
+                    </Link>
+                    {summary.rediscoveryCandidates.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => setRediscoveryOffset((prev) => prev + 1)}
+                        className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-[var(--line-soft)] bg-[var(--paper-card)] px-3 py-2 text-xs font-semibold text-[var(--ink-primary)] transition-colors hover:border-[var(--accent-amber)]"
+                      >
+                        <RefreshCw className="h-3.5 w-3.5" />
+                        Gợi ý khác
+                      </button>
+                    )}
+                  </div>
+                </section>
+              ) : null}
 
               {/* Recent Memories */}
               {summary.recentMemories.length > 0 && (
                 <section className="space-y-3">
                   <div className="flex items-center justify-between">
-                    <h2 className="text-base font-bold">Ký ức gần đây</h2>
+                    <h2 className="font-editorial text-base font-bold">Ký ức gần đây</h2>
                     <Link
                       href="/timeline"
                       className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--accent-pine)] hover:underline"
@@ -319,30 +387,39 @@ export function HomeJournalView() {
                       <ArrowRight className="h-3.5 w-3.5" />
                     </Link>
                   </div>
-                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                    {summary.recentMemories.map((item) => (
-                      <Link
-                        key={item.photo.id}
-                        href={`/trips/${item.tripId}?focus=${encodeURIComponent(item.photo.id)}`}
-                        className="group overflow-hidden rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] transition-colors hover:border-[var(--accent-pine)]"
-                      >
-                        <div className="aspect-[4/3] w-full overflow-hidden bg-[var(--paper-muted)]">
-                          <img
-                            src={item.photo.thumbnailUrl ?? item.photo.storyUrl!}
-                            alt={item.photo.placeName || item.photo.fileName}
-                            className="h-full w-full object-cover"
-                          />
-                        </div>
-                        <div className="p-2.5">
-                          <p className="truncate text-xs font-bold text-[var(--ink-primary)]">
-                            {item.photo.placeName || item.photo.caption || item.tripTitle}
-                          </p>
-                          <p className="mt-0.5 truncate text-[11px] text-[var(--ink-muted)]">
-                            {formatDateDDMMYY(item.photo.capturedAtMs)} · {item.tripTitle}
-                          </p>
-                        </div>
-                      </Link>
-                    ))}
+                  <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+                    {summary.recentMemories.map((item, idx) => {
+                      const tilts = ["-1.4deg", "0.9deg", "-0.7deg", "1.2deg"];
+                      return (
+                        <Link
+                          key={item.photo.id}
+                          href={`/trips/${item.tripId}?focus=${encodeURIComponent(item.photo.id)}`}
+                          style={
+                            {
+                              "--stagger": idx,
+                              "--tilt": tilts[idx % tilts.length],
+                            } as React.CSSProperties
+                          }
+                          className="polaroid-card animate-card-in group overflow-hidden rounded-xl border border-[var(--line-soft)] bg-[var(--paper-card)] p-2 pb-3 shadow-xs hover:border-[var(--accent-pine)]"
+                        >
+                          <div className="aspect-[4/3] w-full overflow-hidden rounded-lg bg-[var(--paper-muted)]">
+                            <img
+                              src={item.photo.thumbnailUrl ?? item.photo.storyUrl!}
+                              alt={item.photo.placeName || item.photo.fileName}
+                              className="h-full w-full object-cover"
+                            />
+                          </div>
+                          <div className="px-0.5 pt-2.5">
+                            <p className="truncate text-xs font-bold text-[var(--ink-primary)]">
+                              {item.photo.placeName || item.photo.caption || item.tripTitle}
+                            </p>
+                            <p className="mt-0.5 truncate text-[11px] text-[var(--ink-muted)] tabular-nums">
+                              {formatDateDDMMYY(item.photo.capturedAtMs)} · {item.tripTitle}
+                            </p>
+                          </div>
+                        </Link>
+                      );
+                    })}
                   </div>
                 </section>
               )}
@@ -350,7 +427,7 @@ export function HomeJournalView() {
               {/* Recent Trips */}
               <section className="space-y-3">
                 <div className="flex items-center justify-between">
-                  <h2 className="text-base font-bold">Hành trình gần đây</h2>
+                  <h2 className="font-editorial text-base font-bold">Hành trình gần đây</h2>
                   <Link
                     href="/trips"
                     className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--accent-pine)] hover:underline"
@@ -360,11 +437,12 @@ export function HomeJournalView() {
                   </Link>
                 </div>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                  {summary.recentTrips.map((item) => (
+                  {summary.recentTrips.map((item, idx) => (
                     <Link
                       key={item.trip.id}
                       href={`/trips/${item.trip.id}`}
-                      className="flex items-center gap-3 rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] p-3 transition-colors hover:border-[var(--accent-pine)]"
+                      style={{ "--stagger": idx } as React.CSSProperties}
+                      className="animate-card-in surface-interactive flex items-center gap-3 rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] p-3 hover:border-[var(--accent-pine)]"
                     >
                       <img
                         src={item.coverUrl ?? "/assets/illustrations/default-trip-cover.svg"}

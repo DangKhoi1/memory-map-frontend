@@ -14,7 +14,7 @@ import {
 } from "@/lib/db";
 import { generateEditorialStoryDraft, type StoryDraftStyle } from "@/lib/storyPrompts";
 import { calculateTotalDistanceKm } from "@/lib/tripAutomation";
-import { TripSubNav } from "./TripSubNav";
+import { TripSubNav } from "@/components/trips/TripSubNav";
 
 export function MemoryBookView({ tripId }: { tripId: string }) {
   const [photos, setPhotos] = useState<MemoryPhoto[]>([]);

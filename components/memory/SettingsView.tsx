@@ -14,7 +14,7 @@ import {
   revokeShareLink,
   type ShareHistoryItem,
 } from "@/lib/shareStorage";
-import { ThemeToggle } from "./ThemeToggle";
+import { ThemeToggle } from "@/components/layout/ThemeToggle";
 
 const DEFAULT_MAP_MODE_KEY = "memory-map-default-mode";
 const DEFAULT_BLUR_RADIUS_KEY = "memory-map-default-blur-km";

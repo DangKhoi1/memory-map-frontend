@@ -13,8 +13,8 @@ import {
   type MemoryPhoto,
   type TripSettings,
 } from "@/lib/db";
-import { ShareExportPanel } from "./ShareExportPanel";
-import { TripSubNav } from "./TripSubNav";
+import { ShareExportPanel } from "@/components/trips/ShareExportPanel";
+import { TripSubNav } from "@/components/trips/TripSubNav";
 
 export function TripSummaryView({ tripId }: { tripId: string }) {
   const router = useRouter();
