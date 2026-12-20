@@ -2,7 +2,18 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { AlertCircle, MapPin, Plus, RotateCcw, X } from "lucide-react";
+import {
+  AlertCircle,
+  ChevronLeft,
+  ChevronRight,
+  List,
+  MapPin,
+  Pause,
+  Play,
+  Plus,
+  RotateCcw,
+  X,
+} from "lucide-react";
 import {
   formatDateDDMMYY,
   getTripLibraryData,
@@ -26,6 +37,8 @@ export function GlobalMapView() {
   const [dayFilter, setDayFilter] = useState("all");
   const [groupFilter, setGroupFilter] = useState("all");
   const [activePhotoId, setActivePhotoId] = useState<string | null>(null);
+  const [isReplaying, setIsReplaying] = useState(false);
+  const [mobileListOpen, setMobileListOpen] = useState(false);
 
   const loadData = useCallback(async () => {
     try {
@@ -107,7 +120,7 @@ export function GlobalMapView() {
   }, [allPhotos, tripFilter, yearFilter, dayFilter]);
 
   const filteredPhotos = useMemo(() => {
-    return allPhotos.filter((p) => {
+    const list = allPhotos.filter((p) => {
       if (yearFilter !== "all" && String(new Date(p.capturedAtMs).getFullYear()) !== yearFilter) {
         return false;
       }
@@ -124,7 +137,41 @@ export function GlobalMapView() {
       }
       return true;
     });
+    return [...list].sort((a, b) => a.capturedAtMs - b.capturedAtMs);
   }, [allPhotos, yearFilter, tripFilter, dayFilter, groupFilter]);
+
+  const activeIndex = useMemo(() => {
+    if (!activePhotoId) return -1;
+    return filteredPhotos.findIndex((p) => p.id === activePhotoId);
+  }, [filteredPhotos, activePhotoId]);
+
+  useEffect(() => {
+    if (!isReplaying || filteredPhotos.length === 0) return;
+    const timer = window.setInterval(() => {
+      setActivePhotoId((prevId) => {
+        const idx = filteredPhotos.findIndex((p) => p.id === prevId);
+        const nextIdx = (idx + 1) % filteredPhotos.length;
+        return filteredPhotos[nextIdx].id;
+      });
+    }, 2200);
+    return () => window.clearInterval(timer);
+  }, [isReplaying, filteredPhotos]);
+
+  function stepReplay(delta: -1 | 1) {
+    if (filteredPhotos.length === 0) return;
+    setIsReplaying(false);
+    const current = activeIndex >= 0 ? activeIndex : 0;
+    const nextIdx = (current + delta + filteredPhotos.length) % filteredPhotos.length;
+    setActivePhotoId(filteredPhotos[nextIdx].id);
+  }
+
+  function toggleReplay() {
+    if (filteredPhotos.length === 0) return;
+    if (!isReplaying && activeIndex < 0) {
+      setActivePhotoId(filteredPhotos[0].id);
+    }
+    setIsReplaying((prev) => !prev);
+  }
 
   const hasActiveFilter =
     yearFilter !== "all" ||
@@ -288,33 +335,214 @@ export function GlobalMapView() {
               </div>
             </div>
           ) : (
-            <JourneyMap
-              photos={filteredPhotos}
-              activePhotoId={activePhotoId}
-              pinTargetLabel={null}
-              hideDuplicates={true}
-              homeLocation={null}
-              privacyBlurEnabled={false}
-              blurRadiusKm={1}
-              onSelectPhoto={setActivePhotoId}
-              onPickLocation={() => {}}
-              onUpdateCaption={(photoId, caption) => {
-                void updatePhotoFields(photoId, { caption }).then(loadData);
-              }}
-              onUpdateCategory={(photoId, category: PlaceCategory) => {
-                void updatePhotoFields(photoId, { category }).then(loadData);
-              }}
-              onUpdateGroupName={(photoId, groupName) => {
-                void updatePhotoFields(photoId, { groupName }).then(loadData);
-              }}
-              onAddPhotosToPlace={() => {}}
-              onUpdateWeather={(photoId, weatherLabel) => {
-                void updatePhotoFields(photoId, { weatherLabel }).then(loadData);
-              }}
-              onUpdateAudio={(photoId, audioUrl) => {
-                void updatePhotoFields(photoId, { audioUrl }).then(loadData);
-              }}
-            />
+            <div className="flex h-full min-h-0 w-full">
+              {/* Desktop Living Memory Map sidebar */}
+              <aside className="hidden w-72 shrink-0 flex-col border-r border-[var(--line-soft)] bg-[var(--paper-card)] lg:flex">
+                <div className="flex items-center justify-between border-b border-[var(--line-soft)] px-3.5 py-2.5">
+                  <span className="text-xs font-bold text-[var(--ink-primary)]">
+                    Dòng ký ức ({filteredPhotos.length})
+                  </span>
+                  <span className="text-[11px] text-[var(--ink-muted)] tabular-nums">
+                    Theo thời gian
+                  </span>
+                </div>
+                <div className="flex-1 space-y-1.5 overflow-y-auto p-2.5">
+                  {filteredPhotos.map((photo, idx) => {
+                    const isActive = photo.id === activePhotoId;
+                    const thumb = photo.thumbnailUrl ?? photo.storyUrl;
+                    return (
+                      <button
+                        key={photo.id}
+                        type="button"
+                        onClick={() => {
+                          setIsReplaying(false);
+                          setActivePhotoId(photo.id);
+                        }}
+                        className={`flex w-full cursor-pointer items-center gap-2.5 rounded-xl border p-2 text-left transition-colors ${
+                          isActive
+                            ? "border-[var(--accent-pine)] bg-[var(--accent-pine-bg)]/60"
+                            : "border-transparent bg-[var(--paper-bg)] hover:border-[var(--line-soft)]"
+                        }`}
+                      >
+                        <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--paper-card)] text-[10px] font-bold text-[var(--ink-secondary)] tabular-nums">
+                          {idx + 1}
+                        </span>
+                        {thumb && (
+                          <img
+                            src={thumb}
+                            alt=""
+                            loading="lazy"
+                            decoding="async"
+                            className="h-10 w-10 shrink-0 rounded-lg object-cover"
+                          />
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-xs font-semibold text-[var(--ink-primary)]">
+                            {photo.placeName || photo.caption || photo.fileName}
+                          </p>
+                          <p className="truncate text-[11px] text-[var(--ink-muted)] tabular-nums">
+                            {formatDateDDMMYY(photo.capturedAtMs)} · {photo.groupName || "Chung"}
+                          </p>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </aside>
+
+              {/* Map + Journey Replay bar */}
+              <div className="relative flex min-h-0 flex-1 flex-col">
+                <div className="relative min-h-0 flex-1">
+                  <JourneyMap
+                    photos={filteredPhotos}
+                    activePhotoId={activePhotoId}
+                    pinTargetLabel={null}
+                    hideDuplicates={true}
+                    homeLocation={null}
+                    privacyBlurEnabled={false}
+                    blurRadiusKm={1}
+                    onSelectPhoto={(id) => {
+                      setIsReplaying(false);
+                      setActivePhotoId(id);
+                    }}
+                    onPickLocation={() => {}}
+                    onUpdateCaption={(photoId, caption) => {
+                      void updatePhotoFields(photoId, { caption }).then(loadData);
+                    }}
+                    onUpdateCategory={(photoId, category: PlaceCategory) => {
+                      void updatePhotoFields(photoId, { category }).then(loadData);
+                    }}
+                    onUpdateGroupName={(photoId, groupName) => {
+                      void updatePhotoFields(photoId, { groupName }).then(loadData);
+                    }}
+                    onAddPhotosToPlace={() => {}}
+                    onUpdateWeather={(photoId, weatherLabel) => {
+                      void updatePhotoFields(photoId, { weatherLabel }).then(loadData);
+                    }}
+                    onUpdateAudio={(photoId, audioUrl) => {
+                      void updatePhotoFields(photoId, { audioUrl }).then(loadData);
+                    }}
+                  />
+
+                  {/* Mobile collapsible bottom sheet */}
+                  {mobileListOpen && (
+                    <div className="absolute inset-x-2 bottom-2 z-30 flex max-h-[46dvh] flex-col overflow-hidden rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] shadow-lg lg:hidden">
+                      <div className="flex items-center justify-between border-b border-[var(--line-soft)] px-3.5 py-2">
+                        <span className="text-xs font-bold">
+                          Danh sách ký ức ({filteredPhotos.length})
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setMobileListOpen(false)}
+                          aria-label="Đóng danh sách"
+                          className="cursor-pointer rounded-md p-1 text-[var(--ink-muted)] hover:bg-[var(--paper-muted)]"
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
+                      </div>
+                      <div className="flex-1 space-y-1.5 overflow-y-auto p-2">
+                        {filteredPhotos.map((photo, idx) => {
+                          const isActive = photo.id === activePhotoId;
+                          const thumb = photo.thumbnailUrl ?? photo.storyUrl;
+                          return (
+                            <button
+                              key={photo.id}
+                              type="button"
+                              onClick={() => {
+                                setIsReplaying(false);
+                                setActivePhotoId(photo.id);
+                                setMobileListOpen(false);
+                              }}
+                              className={`flex w-full cursor-pointer items-center gap-2.5 rounded-xl border p-2 text-left transition-colors ${
+                                isActive
+                                  ? "border-[var(--accent-pine)] bg-[var(--accent-pine-bg)]/60"
+                                  : "border-transparent bg-[var(--paper-bg)]"
+                              }`}
+                            >
+                              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--paper-card)] text-[10px] font-bold tabular-nums">
+                                {idx + 1}
+                              </span>
+                              {thumb && (
+                                <img
+                                  src={thumb}
+                                  alt=""
+                                  loading="lazy"
+                                  decoding="async"
+                                  className="h-9 w-9 shrink-0 rounded-lg object-cover"
+                                />
+                              )}
+                              <div className="min-w-0 flex-1">
+                                <p className="truncate text-xs font-semibold">
+                                  {photo.placeName || photo.caption || photo.fileName}
+                                </p>
+                                <p className="truncate text-[11px] text-[var(--ink-muted)] tabular-nums">
+                                  {formatDateDDMMYY(photo.capturedAtMs)}
+                                </p>
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Journey Replay Bar (Mobile + Desktop) */}
+                <div className="flex shrink-0 items-center justify-between gap-2 border-t border-[var(--line-soft)] bg-[var(--paper-card)] px-3 py-2">
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => stepReplay(-1)}
+                      aria-label="Điểm trước"
+                      className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-[var(--line-soft)] bg-[var(--paper-bg)] text-[var(--ink-primary)] hover:bg-[var(--paper-muted)]"
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={toggleReplay}
+                      aria-label={isReplaying ? "Tạm dừng phát lại" : "Phát lại hành trình"}
+                      className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg bg-[var(--accent-pine)] px-3 text-xs font-semibold text-[var(--on-accent)] hover:opacity-95"
+                    >
+                      {isReplaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+                      <span>{isReplaying ? "Dừng" : "Phát lại"}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => stepReplay(1)}
+                      aria-label="Điểm tiếp theo"
+                      className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-[var(--line-soft)] bg-[var(--paper-bg)] text-[var(--ink-primary)] hover:bg-[var(--paper-muted)]"
+                    >
+                      <ChevronRight className="h-4 w-4" />
+                    </button>
+                  </div>
+
+                  <div className="min-w-0 flex-1 px-1 text-right sm:text-left">
+                    <p className="truncate text-xs font-semibold text-[var(--ink-primary)]">
+                      {activeIndex >= 0
+                        ? filteredPhotos[activeIndex].placeName ||
+                          filteredPhotos[activeIndex].caption ||
+                          filteredPhotos[activeIndex].fileName
+                        : "Chọn điểm hoặc nhấn Phát lại"}
+                    </p>
+                    <p className="text-[11px] text-[var(--ink-muted)] tabular-nums">
+                      {activeIndex >= 0
+                        ? `${activeIndex + 1}/${filteredPhotos.length} · ${formatDateDDMMYY(filteredPhotos[activeIndex].capturedAtMs)}`
+                        : `${filteredPhotos.length} điểm`}
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setMobileListOpen((v) => !v)}
+                    className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--line-soft)] bg-[var(--paper-bg)] px-2.5 text-xs font-semibold text-[var(--ink-primary)] lg:hidden"
+                  >
+                    <List className="h-3.5 w-3.5" />
+                    Danh sách
+                  </button>
+                </div>
+              </div>
+            </div>
           )}
         </main>
       </div>

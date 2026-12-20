@@ -63,7 +63,8 @@ const PRIMARY_NAV_ITEMS: NavItem[] = [
       p === "/places" ||
       p === "/provinces" ||
       p === "/timeline" ||
-      p === "/capsule",
+      p === "/capsule" ||
+      p === "/ask",
   },
 ];
 

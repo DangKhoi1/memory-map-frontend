@@ -9,6 +9,7 @@ import {
   Hourglass,
   Map as MapIcon,
   MapPin,
+  MessageCircle,
 } from "lucide-react";
 import { getTripLibraryData } from "@/lib/db";
 import { AppShell } from "@/components/layout/AppShell";
@@ -119,6 +120,16 @@ export function ExploreHubView() {
         "Chọn hành trình để trình chiếu toàn màn hình cùng nhạc nền và chú thích.",
       badge: `${stats.tripsCount} hành trình`,
       icon: Film,
+      accentClass: "text-[var(--accent-pine)] bg-[var(--accent-pine-bg)]",
+    },
+    {
+      href: "/ask",
+      title: "Hỏi đáp ký ức",
+      subtitle: "Ask My Memories",
+      description:
+        "Đặt câu hỏi tự nhiên về địa điểm, tỉnh thành, năm hoặc ghi chú ngay trên máy bạn.",
+      badge: "Local-First",
+      icon: MessageCircle,
       accentClass: "text-[var(--accent-pine)] bg-[var(--accent-pine-bg)]",
     },
   ];
