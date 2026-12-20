@@ -223,11 +223,15 @@ export function MyPlacesView() {
                           <img
                             src={firstSrc}
                             alt="Lần đầu"
+                            loading="lazy"
+                            decoding="async"
                             className="h-24 w-full rounded-lg object-cover"
                           />
                           <img
                             src={lastSrc}
                             alt="Gần nhất"
+                            loading="lazy"
+                            decoding="async"
                             className="h-24 w-full rounded-lg object-cover"
                           />
                         </div>

@@ -91,8 +91,8 @@ function buildTripCards(
     }
 
     const cover =
-      active.find((p) => p.storyUrl || p.thumbnailUrl)?.storyUrl ??
-      active.find((p) => p.thumbnailUrl)?.thumbnailUrl ??
+      active.find((p) => p.thumbnailUrl || p.storyUrl)?.thumbnailUrl ??
+      active.find((p) => p.storyUrl)?.storyUrl ??
       null;
 
     return {
@@ -484,6 +484,8 @@ export function TripsLibrary() {
                               card.coverUrl ?? "/assets/illustrations/default-trip-cover.svg"
                             }
                             alt={card.trip.title}
+                            loading="lazy"
+                            decoding="async"
                             className="h-full w-full rounded-t-2xl object-cover"
                           />
                         </div>

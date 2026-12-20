@@ -3,7 +3,7 @@ import { VietnamMapView } from "@/components/map/VietnamMapView";
 
 export default function ProvincesPage() {
   return (
-    <AppShell>
+    <AppShell fullHeight>
       <VietnamMapView />
     </AppShell>
   );

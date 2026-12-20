@@ -262,6 +262,8 @@ export function MemoryTimelineView() {
                           <img
                             src={imgSrc}
                             alt={photo.placeName || photo.fileName}
+                            loading="lazy"
+                            decoding="async"
                             className="h-44 w-full shrink-0 rounded-xl object-cover sm:h-24 sm:w-28"
                           />
                         )}

@@ -70,9 +70,11 @@ const PRIMARY_NAV_ITEMS: NavItem[] = [
 export function AppShell({
   children,
   hideNav = false,
+  fullHeight = false,
 }: {
   children: ReactNode;
   hideNav?: boolean;
+  fullHeight?: boolean;
 }) {
   const pathname = usePathname() || "/";
 
@@ -165,7 +167,13 @@ export function AppShell({
       </aside>
 
       {/* Main content */}
-      <div className="journal-backdrop min-w-0 flex-1 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] lg:pb-0">
+      <div
+        className={`journal-backdrop min-w-0 flex-1 ${
+          fullHeight
+            ? "pb-0"
+            : "pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] lg:pb-0"
+        }`}
+      >
         <OfflineBanner />
         {children}
       </div>
@@ -174,7 +182,7 @@ export function AppShell({
       <nav
         aria-label="Điều hướng di động"
         className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--line-soft)] bg-[var(--paper-card)] lg:hidden"
-        style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }}
+        style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom, 0px))" }}
       >
         <div className="mx-auto grid max-w-lg grid-cols-5">
           {PRIMARY_NAV_ITEMS.map((item) => {
@@ -185,7 +193,7 @@ export function AppShell({
                 key={item.href}
                 href={item.href}
                 aria-current={active ? "page" : undefined}
-                className={`flex min-h-[58px] flex-col items-center justify-center gap-1 px-1 py-1.5 text-[11px] font-semibold transition-colors ${
+                className={`flex min-h-[60px] flex-col items-center justify-center gap-1 px-1 pt-2 pb-1 text-[11px] font-semibold leading-tight transition-colors ${
                   active
                     ? "text-[var(--accent-pine)]"
                     : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
@@ -198,7 +206,7 @@ export function AppShell({
                 >
                   <Icon className="h-4 w-4" />
                 </span>
-                <span className="truncate">{item.shortLabel}</span>
+                <span className="max-w-full truncate whitespace-nowrap">{item.shortLabel}</span>
               </Link>
             );
           })}

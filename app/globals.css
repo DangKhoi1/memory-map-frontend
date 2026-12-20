@@ -124,6 +124,7 @@ body {
   font-family: var(--font-sans);
   caret-color: var(--accent-pine);
   -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
 }
 
@@ -191,6 +192,18 @@ body {
 
 .font-editorial {
   font-family: var(--font-editorial);
+}
+
+@media (max-width: 767px) {
+  .journal-backdrop {
+    background-image:
+      radial-gradient(circle at 1px 1px, var(--paper-dot) 1.25px, transparent 0),
+      linear-gradient(to right, var(--paper-line) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--paper-line) 1px, transparent 1px),
+      radial-gradient(420px 320px at 92% 6%, var(--paper-glow-warm), transparent 70%),
+      radial-gradient(380px 280px at 8% 88%, var(--paper-glow-cool), transparent 70%);
+    background-size: 24px 24px, 48px 48px, 48px 48px, 100% 100%, 100% 100%;
+  }
 }
 
 @media print {

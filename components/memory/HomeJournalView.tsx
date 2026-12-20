@@ -222,7 +222,7 @@ export function HomeJournalView() {
               <button
                 type="button"
                 onClick={() => setQuickMemoryOpen(true)}
-                className="inline-flex h-9 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl bg-[var(--accent-pine)] px-3.5 text-xs font-semibold text-[var(--on-accent)] transition-opacity hover:opacity-95 sm:text-sm"
+                className="hidden h-9 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl bg-[var(--accent-pine)] px-3.5 text-xs font-semibold text-[var(--on-accent)] transition-opacity hover:opacity-95 sm:inline-flex sm:text-sm"
               >
                 <Zap className="h-4 w-4" />
                 Lưu nhanh
@@ -263,29 +263,29 @@ export function HomeJournalView() {
                   Thêm nhanh một khoảnh khắc mới hoặc mở lại hành trình để xem tuyến đường, câu
                   chuyện và bản đồ kỷ niệm của riêng bạn.
                 </p>
-                <div className="mt-4 flex flex-wrap items-center gap-2.5">
+                <div className="mt-4 grid grid-cols-2 gap-2.5 sm:flex sm:flex-wrap sm:items-center">
                   <button
                     type="button"
                     onClick={() => setQuickMemoryOpen(true)}
-                    className="cta-shimmer inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[var(--accent-pine)] px-4 py-2.5 text-sm font-semibold text-[var(--on-accent)] shadow-xs transition-opacity hover:opacity-95 active:scale-[0.98]"
+                    className="cta-shimmer col-span-2 inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-[var(--accent-pine)] px-4 py-2.5 text-sm font-semibold text-[var(--on-accent)] shadow-xs transition-opacity hover:opacity-95 active:scale-[0.98] sm:col-span-1 sm:w-auto"
                   >
-                    <Zap className="h-4 w-4" />
+                    <Zap className="h-4 w-4 shrink-0" />
                     Lưu ký ức nhanh
                   </button>
                   <button
                     type="button"
                     onClick={() => setWizardOpen(true)}
-                    className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[var(--line-soft)] bg-[var(--paper-bg)] px-4 py-2.5 text-sm font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--paper-muted)]"
+                    className="inline-flex cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[var(--line-soft)] bg-[var(--paper-bg)] px-3 py-2.5 text-sm font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--paper-muted)] sm:px-4"
                   >
-                    <Plus className="h-4 w-4" />
-                    Tạo hành trình mới
+                    <Plus className="h-4 w-4 shrink-0" />
+                    <span>Hành trình mới</span>
                   </button>
                   <Link
                     href="/story"
-                    className="inline-flex items-center gap-2 rounded-xl border border-[var(--accent-amber)]/40 bg-[var(--accent-amber-bg)]/60 px-4 py-2.5 text-sm font-semibold text-[var(--ink-primary)] transition-colors hover:border-[var(--accent-amber)]"
+                    className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[var(--accent-amber)]/40 bg-[var(--accent-amber-bg)]/60 px-3 py-2.5 text-sm font-semibold text-[var(--ink-primary)] transition-colors hover:border-[var(--accent-amber)] sm:px-4"
                   >
-                    <Film className="h-4 w-4 text-[var(--accent-amber)]" />
-                    Kể chuyện
+                    <Film className="h-4 w-4 shrink-0 text-[var(--accent-amber)]" />
+                    <span>Kể chuyện</span>
                   </Link>
                 </div>
               </section>
@@ -352,10 +352,22 @@ export function HomeJournalView() {
                             activeRediscovery.photo.caption ||
                             activeRediscovery.tripTitle}
                         </p>
-                        <p className="truncate text-xs text-[var(--ink-secondary)]">
-                          {Number.isFinite(activeRediscovery.photo.capturedAtMs)
-                            ? `${formatDateDDMMYY(activeRediscovery.photo.capturedAtMs)} · ${activeRediscovery.tripTitle}`
-                            : activeRediscovery.tripTitle}
+                        <p className="truncate text-xs text-[var(--ink-secondary)] tabular-nums">
+                          {(() => {
+                            const title =
+                              activeRediscovery.photo.placeName ||
+                              activeRediscovery.photo.caption ||
+                              activeRediscovery.tripTitle;
+                            const dateStr = Number.isFinite(activeRediscovery.photo.capturedAtMs)
+                              ? formatDateDDMMYY(activeRediscovery.photo.capturedAtMs)
+                              : "";
+                            if (title === activeRediscovery.tripTitle) {
+                              return dateStr || activeRediscovery.tripTitle;
+                            }
+                            return dateStr
+                              ? `${dateStr} · ${activeRediscovery.tripTitle}`
+                              : activeRediscovery.tripTitle;
+                          })()}
                         </p>
                       </div>
                       <ArrowRight className="h-4 w-4 shrink-0 text-[var(--ink-muted)]" />
@@ -387,7 +399,13 @@ export function HomeJournalView() {
                       <ArrowRight className="h-3.5 w-3.5" />
                     </Link>
                   </div>
-                  <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+                  <div
+                    className={
+                      summary.recentMemories.length === 1
+                        ? "grid grid-cols-1 max-w-xs sm:max-w-sm"
+                        : "grid grid-cols-2 gap-4 sm:grid-cols-4"
+                    }
+                  >
                     {summary.recentMemories.map((item, idx) => {
                       const tilts = ["-1.4deg", "0.9deg", "-0.7deg", "1.2deg"];
                       return (
@@ -406,6 +424,8 @@ export function HomeJournalView() {
                             <img
                               src={item.photo.thumbnailUrl ?? item.photo.storyUrl!}
                               alt={item.photo.placeName || item.photo.fileName}
+                              loading="lazy"
+                              decoding="async"
                               className="h-full w-full object-cover"
                             />
                           </div>
@@ -447,6 +467,8 @@ export function HomeJournalView() {
                       <img
                         src={item.coverUrl ?? "/assets/illustrations/default-trip-cover.svg"}
                         alt={item.trip.title}
+                        loading="lazy"
+                        decoding="async"
                         className="h-14 w-14 shrink-0 rounded-xl object-cover"
                       />
                       <div className="min-w-0 flex-1">
