@@ -76,7 +76,7 @@ export function AskMemoriesView() {
             </Link>
             <div className="min-w-0">
               <h1 className="truncate text-base font-bold leading-tight sm:text-lg">
-                Hỏi đáp ký ức (Ask My Memories)
+                Hỏi đáp ký ức
               </h1>
               <p className="hidden truncate text-xs text-[var(--ink-muted)] sm:block">
                 Tra cứu ngay trên máy bạn — không gửi ảnh hay tọa độ ra ngoài
@@ -93,14 +93,14 @@ export function AskMemoriesView() {
       <main className="mx-auto grid max-w-6xl grid-cols-1 gap-5 px-4 py-5 sm:px-6 lg:grid-cols-12">
         {/* Chat panel */}
         <section className="flex flex-col rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] lg:col-span-7">
-          <div className="flex flex-wrap gap-1.5 border-b border-[var(--line-soft)] p-3">
+          <div className="flex flex-nowrap gap-1.5 overflow-x-auto border-b border-[var(--line-soft)] p-3 sm:flex-wrap">
             {DEFAULT_ASK_SUGGESTIONS.map((s) => (
               <button
                 key={s}
                 type="button"
                 disabled={!loaded}
                 onClick={() => submitQuestion(s)}
-                className="cursor-pointer rounded-full border border-[var(--line-soft)] bg-[var(--paper-bg)] px-3 py-1.5 text-xs font-medium text-[var(--ink-secondary)] transition-colors hover:border-[var(--accent-pine)] hover:text-[var(--ink-primary)] disabled:opacity-50"
+                className="shrink-0 cursor-pointer whitespace-nowrap rounded-full border border-[var(--line-soft)] bg-[var(--paper-bg)] px-3 py-1.5 text-xs font-medium text-[var(--ink-secondary)] transition-colors hover:border-[var(--accent-pine)] hover:text-[var(--ink-primary)] disabled:opacity-50"
               >
                 {s}
               </button>

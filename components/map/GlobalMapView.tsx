@@ -210,7 +210,7 @@ export function GlobalMapView() {
             )}
           </div>
 
-          <div className="mt-2.5 flex flex-wrap items-center gap-2">
+          <div className="mt-2.5 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
             <TailwindDropdown
               compact
               value={yearFilter}
@@ -231,9 +231,10 @@ export function GlobalMapView() {
 
             <TailwindDropdown
               compact
+              align="right"
               value={tripFilter}
               ariaLabel="Lọc theo hành trình"
-              className="max-w-[190px]"
+              className="sm:max-w-[190px]"
               onChange={(val) => {
                 setTripFilter(val);
                 setDayFilter("all");
@@ -267,9 +268,10 @@ export function GlobalMapView() {
 
             <TailwindDropdown
               compact
+              align="right"
               value={groupFilter}
               ariaLabel="Lọc theo mục"
-              className="max-w-[170px]"
+              className="sm:max-w-[170px]"
               onChange={setGroupFilter}
               options={[
                 { value: "all", label: "Tất cả mục" },
@@ -488,58 +490,64 @@ export function GlobalMapView() {
                 </div>
 
                 {/* Journey Replay Bar (Mobile + Desktop) */}
-                <div className="flex shrink-0 items-center justify-between gap-2 border-t border-[var(--line-soft)] bg-[var(--paper-card)] px-3 py-2">
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => stepReplay(-1)}
-                      aria-label="Điểm trước"
-                      className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-[var(--line-soft)] bg-[var(--paper-bg)] text-[var(--ink-primary)] hover:bg-[var(--paper-muted)]"
-                    >
-                      <ChevronLeft className="h-4 w-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={toggleReplay}
-                      aria-label={isReplaying ? "Tạm dừng phát lại" : "Phát lại hành trình"}
-                      className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg bg-[var(--accent-pine)] px-3 text-xs font-semibold text-[var(--on-accent)] hover:opacity-95"
-                    >
-                      {isReplaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
-                      <span>{isReplaying ? "Dừng" : "Phát lại"}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => stepReplay(1)}
-                      aria-label="Điểm tiếp theo"
-                      className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-[var(--line-soft)] bg-[var(--paper-bg)] text-[var(--ink-primary)] hover:bg-[var(--paper-muted)]"
-                    >
-                      <ChevronRight className="h-4 w-4" />
-                    </button>
-                  </div>
-
-                  <div className="min-w-0 flex-1 px-1 text-right sm:text-left">
-                    <p className="truncate text-xs font-semibold text-[var(--ink-primary)]">
+                <div className="flex shrink-0 flex-col gap-2 border-t border-[var(--line-soft)] bg-[var(--paper-card)] px-3 py-2 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex items-center justify-between gap-2 sm:order-2 sm:min-w-0 sm:flex-1 sm:px-2">
+                    <p className="min-w-0 truncate text-xs font-semibold text-[var(--ink-primary)]">
                       {activeIndex >= 0
                         ? filteredPhotos[activeIndex].placeName ||
                           filteredPhotos[activeIndex].caption ||
                           filteredPhotos[activeIndex].fileName
                         : "Chọn điểm hoặc nhấn Phát lại"}
                     </p>
-                    <p className="text-[11px] text-[var(--ink-muted)] tabular-nums">
+                    <p className="shrink-0 text-[11px] text-[var(--ink-muted)] tabular-nums">
                       {activeIndex >= 0
                         ? `${activeIndex + 1}/${filteredPhotos.length} · ${formatDateDDMMYY(filteredPhotos[activeIndex].capturedAtMs)}`
                         : `${filteredPhotos.length} điểm`}
                     </p>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => setMobileListOpen((v) => !v)}
-                    className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--line-soft)] bg-[var(--paper-bg)] px-2.5 text-xs font-semibold text-[var(--ink-primary)] lg:hidden"
-                  >
-                    <List className="h-3.5 w-3.5" />
-                    Danh sách
-                  </button>
+                  <div className="flex items-center justify-between gap-2 sm:order-1">
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => stepReplay(-1)}
+                        aria-label="Điểm trước"
+                        className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-[var(--line-soft)] bg-[var(--paper-bg)] text-[var(--ink-primary)] hover:bg-[var(--paper-muted)] sm:h-8 sm:w-8"
+                      >
+                        <ChevronLeft className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={toggleReplay}
+                        aria-label={isReplaying ? "Tạm dừng phát lại" : "Phát lại hành trình"}
+                        className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg bg-[var(--accent-pine)] px-3.5 text-xs font-semibold text-[var(--on-accent)] hover:opacity-95 sm:h-8 sm:px-3"
+                      >
+                        {isReplaying ? (
+                          <Pause className="h-3.5 w-3.5" />
+                        ) : (
+                          <Play className="h-3.5 w-3.5" />
+                        )}
+                        <span>{isReplaying ? "Dừng" : "Phát lại"}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => stepReplay(1)}
+                        aria-label="Điểm tiếp theo"
+                        className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-[var(--line-soft)] bg-[var(--paper-bg)] text-[var(--ink-primary)] hover:bg-[var(--paper-muted)] sm:h-8 sm:w-8"
+                      >
+                        <ChevronRight className="h-4 w-4" />
+                      </button>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setMobileListOpen((v) => !v)}
+                      className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--line-soft)] bg-[var(--paper-bg)] px-3 text-xs font-semibold text-[var(--ink-primary)] lg:hidden"
+                    >
+                      <List className="h-3.5 w-3.5" />
+                      Danh sách
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>

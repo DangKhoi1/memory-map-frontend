@@ -378,7 +378,7 @@ export function TripsLibrary() {
                     )}
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
                     <TailwindDropdown
                       value={yearFilter}
                       ariaLabel="Lọc theo năm"
