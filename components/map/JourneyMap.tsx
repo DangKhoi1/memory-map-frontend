@@ -1462,7 +1462,7 @@ export function JourneyMap({
                     style={{
                       transform: `translate3d(${activeZoom.x}px, ${activeZoom.y}px, 0) scale(${activeZoom.scale})`,
                     }}
-                    className={`max-h-[65dvh] w-full object-contain ${
+                    className={`relative z-0 max-h-[65dvh] w-full object-contain ${
                       activeZoom.scale > 1 ? "" : "transition-transform duration-150 ease-out"
                     }`}
                   />
@@ -1507,7 +1507,16 @@ export function JourneyMap({
                 </>
               )}
 
-              <div className="absolute top-3 left-3 flex flex-wrap items-center gap-2 pr-10">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 top-0 z-10 h-20 bg-gradient-to-b from-black/55 to-transparent"
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-16 bg-gradient-to-t from-black/45 to-transparent"
+              />
+
+              <div className="absolute top-3 left-3 z-20 flex flex-wrap items-center gap-2 pr-14">
                 <button
                   type="button"
                   onClick={() => void handleDownloadCurrentImage()}
@@ -1586,7 +1595,8 @@ export function JourneyMap({
                 type="button"
                 onClick={() => setDetailOpenForId(null)}
                 aria-label="Đóng chi tiết ảnh"
-                className="absolute top-3 right-3 flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-[var(--cinema-toast)] text-[var(--on-accent)] opacity-90 hover:opacity-100"
+                title="Đóng (Esc)"
+                className="absolute top-3 right-3 z-30 flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-white/25 bg-black/75 text-white shadow-lg transition hover:bg-black/90 sm:h-8 sm:w-8"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -1602,7 +1612,7 @@ export function JourneyMap({
                       })
                     }
                     aria-label="Ảnh trước"
-                    className="absolute top-1/2 left-3 -translate-y-1/2 cursor-pointer rounded-full bg-[var(--cinema-toast)] p-2 text-[var(--on-accent)] opacity-90 hover:opacity-100"
+                    className="absolute top-1/2 left-3 z-20 -translate-y-1/2 cursor-pointer rounded-full bg-[var(--cinema-toast)] p-2 text-[var(--on-accent)] opacity-90 hover:opacity-100"
                   >
                     <ChevronLeft className="h-4 w-4" />
                   </button>
@@ -1615,11 +1625,11 @@ export function JourneyMap({
                       })
                     }
                     aria-label="Ảnh sau"
-                    className="absolute top-1/2 right-3 -translate-y-1/2 cursor-pointer rounded-full bg-[var(--cinema-toast)] p-2 text-[var(--on-accent)] opacity-90 hover:opacity-100"
+                    className="absolute top-1/2 right-3 z-20 -translate-y-1/2 cursor-pointer rounded-full bg-[var(--cinema-toast)] p-2 text-[var(--on-accent)] opacity-90 hover:opacity-100"
                   >
                     <ChevronRight className="h-4 w-4" />
                   </button>
-                  <span className="absolute right-3 bottom-3 rounded-full bg-[var(--cinema-toast)] px-2.5 py-1 text-xs font-semibold tabular-nums text-[var(--on-accent)]">
+                  <span className="absolute right-3 bottom-3 z-20 rounded-full bg-[var(--cinema-toast)] px-2.5 py-1 text-xs font-semibold tabular-nums text-[var(--on-accent)]">
                     {safeGalleryIdx + 1}/{activeGallery.length}
                   </span>
                 </>

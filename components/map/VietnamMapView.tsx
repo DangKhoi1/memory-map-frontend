@@ -4,8 +4,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import * as maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { ArrowLeft, CheckCircle2, Compass, MapPin } from "lucide-react";
+import { ArrowLeft, Award, CheckCircle2, Compass, MapPin } from "lucide-react";
 import { getTripLibraryData, type TripRecord } from "@/lib/db";
+import { computePassportBadges } from "@/lib/passport";
 import { VN_PROVINCES_2025, type ProvinceAnchor } from "@/lib/provinces";
 import { ThemeToggle } from "@/components/layout/ThemeToggle";
 
@@ -204,6 +205,10 @@ export function VietnamMapView() {
     [visitedMap]
   );
   const percent = Math.round((visitedCount / VN_PROVINCES_2025.length) * 100);
+  const passport = useMemo(
+    () => computePassportBadges(visitedCount, VN_PROVINCES_2025.length),
+    [visitedCount]
+  );
   const selectedInfo = selectedName ? visitedMap.get(selectedName) ?? null : null;
 
   return (
@@ -246,6 +251,31 @@ export function VietnamMapView() {
                 className="h-full rounded-full bg-[var(--accent-pine)] transition-all"
                 style={{ width: `${percent}%` }}
               />
+            </div>
+
+            <div className="mt-2.5 rounded-xl border border-[var(--line-soft)] bg-[var(--paper-bg)] p-2.5">
+              <div className="flex items-center justify-between text-[10px] font-bold tracking-wide text-[var(--ink-secondary)] uppercase tabular-nums">
+                <span>Hộ chiếu ký ức</span>
+                <span className="text-[var(--accent-amber)]">
+                  {passport.unlockedCount}/{passport.badges.length} huy hiệu
+                </span>
+              </div>
+              <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                {passport.badges.map((badge) => (
+                  <span
+                    key={badge.id}
+                    title={badge.description}
+                    className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold tabular-nums ${
+                      badge.unlocked
+                        ? "border border-dashed border-[var(--accent-amber)]/60 bg-[var(--accent-amber-bg)] text-[var(--accent-amber)]"
+                        : "bg-[var(--paper-muted)] text-[var(--ink-muted)] opacity-70"
+                    }`}
+                  >
+                    <Award className="h-3 w-3 shrink-0" />
+                    {badge.label}
+                  </span>
+                ))}
+              </div>
             </div>
 
             <div className="mt-3 flex gap-1.5">

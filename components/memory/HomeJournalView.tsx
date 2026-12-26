@@ -255,8 +255,16 @@ export function HomeJournalView() {
           ) : (
             <>
               {/* Welcome & Quick Action */}
-              <section className="animate-card-in rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] p-5 shadow-xs sm:p-6">
-                <h2 className="font-editorial text-xl font-bold leading-snug tracking-tight sm:text-2xl">
+              <section className="animate-card-in relative overflow-hidden rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] p-5 shadow-xs sm:p-6">
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[var(--accent-pine)] via-[var(--accent-mustard)] to-[var(--accent-terracotta)] opacity-85"
+                />
+                <p className="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-wider text-[var(--accent-pine)] uppercase">
+                  <Sparkles className="h-3.5 w-3.5 text-[var(--accent-amber)]" />
+                  Nhật ký ký ức cá nhân
+                </p>
+                <h2 className="font-editorial mt-1.5 text-xl font-bold leading-snug tracking-tight sm:text-2xl">
                   Chào bạn! Mỗi địa điểm đều giữ một câu chuyện.
                 </h2>
                 <p className="mt-1.5 max-w-2xl text-sm text-[var(--ink-secondary)]">
@@ -488,13 +496,13 @@ export function HomeJournalView() {
                 </div>
               </section>
 
-              {/* Calendar Preview + Compact Personal Summary */}
+              {/* Calendar Preview + Interactive Personal Summary */}
               <section className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <Link
                   href="/calendar"
-                  className="flex items-center justify-between gap-4 rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] p-4 transition-colors hover:border-[var(--accent-pine)]"
+                  className="surface-interactive flex items-center justify-between gap-4 rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] p-4 hover:border-[var(--accent-pine)]"
                 >
-                  <div>
+                  <div className="min-w-0">
                     <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--accent-amber)]">
                       <Calendar className="h-3.5 w-3.5" />
                       Lịch ký ức · {summary.currentMonthLabel}
@@ -508,24 +516,35 @@ export function HomeJournalView() {
                       Nhấn để mở lịch ký ức đầy đủ
                     </p>
                   </div>
-                  <ArrowRight className="h-4 w-4 shrink-0 text-[var(--ink-muted)]" />
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--paper-bg)] text-[var(--ink-muted)]">
+                    <ArrowRight className="h-4 w-4" />
+                  </span>
                 </Link>
 
-                <div className="grid grid-cols-3 gap-2 rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] p-4 text-center">
-                  <div>
-                    <p className="text-lg font-bold tabular-nums">{summary.totalTrips}</p>
-                    <p className="text-[11px] text-[var(--ink-muted)]">Hành trình</p>
-                  </div>
-                  <div>
-                    <p className="text-lg font-bold tabular-nums">{summary.totalPhotos}</p>
-                    <p className="text-[11px] text-[var(--ink-muted)]">Ký ức</p>
-                  </div>
-                  <div>
-                    <p className="text-lg font-bold text-[var(--accent-pine)] tabular-nums">
+                <div className="grid grid-cols-3 gap-2 rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] p-3 text-center">
+                  <Link
+                    href="/trips"
+                    className="stamp-badge surface-interactive flex flex-col justify-center rounded-xl px-2 py-2.5 hover:border-[var(--accent-pine)]"
+                  >
+                    <p className="text-lg font-bold leading-tight tabular-nums">{summary.totalTrips}</p>
+                    <p className="mt-0.5 text-[11px] font-medium text-[var(--ink-muted)]">Hành trình</p>
+                  </Link>
+                  <Link
+                    href="/timeline"
+                    className="stamp-badge surface-interactive flex flex-col justify-center rounded-xl px-2 py-2.5 hover:border-[var(--accent-pine)]"
+                  >
+                    <p className="text-lg font-bold leading-tight tabular-nums">{summary.totalPhotos}</p>
+                    <p className="mt-0.5 text-[11px] font-medium text-[var(--ink-muted)]">Ký ức</p>
+                  </Link>
+                  <Link
+                    href="/provinces"
+                    className="stamp-badge surface-interactive flex flex-col justify-center rounded-xl px-2 py-2.5 hover:border-[var(--accent-pine)]"
+                  >
+                    <p className="text-lg font-bold leading-tight text-[var(--accent-pine)] tabular-nums">
                       {summary.totalProvinces}/34
                     </p>
-                    <p className="text-[11px] text-[var(--ink-muted)]">Tỉnh thành</p>
-                  </div>
+                    <p className="mt-0.5 text-[11px] font-medium text-[var(--ink-muted)]">Tỉnh thành</p>
+                  </Link>
                 </div>
               </section>
             </>

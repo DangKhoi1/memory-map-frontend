@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { ImagePlus, LocateFixed, MapPin, Sparkles, X } from "lucide-react";
+import { ImagePlus, LocateFixed, MapPin, Mic, Sparkles, Square, X } from "lucide-react";
 import {
   createManualPlace,
   createTrip,
@@ -13,6 +13,12 @@ import {
 } from "@/lib/db";
 import { parsePhotoForMemoryMap } from "@/lib/exifReader";
 import { lookupVietnamProvince } from "@/lib/provinces";
+import {
+  inferCategoryFromTranscript,
+  isVoiceDictationSupported,
+  startVoiceDictation,
+  type VoiceDictationSession,
+} from "@/lib/voiceJournal";
 import { TailwindDatePicker } from "@/components/ui/TailwindDatePicker";
 import { TailwindDropdown } from "@/components/ui/TailwindDropdown";
 
@@ -40,6 +46,53 @@ export function QuickMemoryModal({ trips, onClose, onSaved }: QuickMemoryModalPr
     storyUrl: string | null;
   } | null>(null);
   const [saving, setSaving] = useState(false);
+  const [dictating, setDictating] = useState(false);
+  const [voiceError, setVoiceError] = useState<string | null>(null);
+  const dictationRef = useRef<VoiceDictationSession | null>(null);
+  const captionBaseRef = useRef("");
+
+  useEffect(() => {
+    return () => {
+      dictationRef.current?.abort();
+      dictationRef.current = null;
+    };
+  }, []);
+
+  function toggleVoiceDictation() {
+    setVoiceError(null);
+    if (dictating && dictationRef.current) {
+      dictationRef.current.stop();
+      dictationRef.current = null;
+      setDictating(false);
+      return;
+    }
+    if (!isVoiceDictationSupported()) {
+      setVoiceError("Trình duyệt chưa hỗ trợ chuyển giọng nói thành chữ (thử Chrome hoặc Safari mới).");
+      return;
+    }
+    captionBaseRef.current = caption.trim();
+    try {
+      const session = startVoiceDictation({
+        onTranscript: (text, isFinal) => {
+          const next = captionBaseRef.current ? `${captionBaseRef.current} ${text}` : text;
+          setCaption(next);
+          if (isFinal) {
+            const guessed = inferCategoryFromTranscript(text);
+            if (guessed) setCategory(guessed);
+          }
+        },
+        onError: (msg) => setVoiceError(msg),
+        onEnd: () => {
+          dictationRef.current = null;
+          setDictating(false);
+        },
+      });
+      dictationRef.current = session;
+      setDictating(true);
+    } catch (err) {
+      setVoiceError(err instanceof Error ? err.message : "Không mở được micro.");
+    }
+  }
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
@@ -227,16 +280,41 @@ export function QuickMemoryModal({ trips, onClose, onSaved }: QuickMemoryModalPr
           </div>
 
           <div>
-            <label className="text-xs font-semibold text-[var(--ink-secondary)]">
-              Ghi chú ngắn
-            </label>
+            <div className="flex items-center justify-between gap-2">
+              <label className="text-xs font-semibold text-[var(--ink-secondary)]">
+                Ghi chú ngắn
+              </label>
+              <button
+                type="button"
+                onClick={toggleVoiceDictation}
+                aria-label={dictating ? "Dừng đọc ghi chú" : "Đọc ghi chú bằng giọng nói"}
+                className={`inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                  dictating
+                    ? "bg-[var(--danger)] text-[var(--on-accent)]"
+                    : "border border-[var(--line-soft)] bg-[var(--paper-bg)] text-[var(--accent-pine)] hover:bg-[var(--paper-muted)]"
+                }`}
+              >
+                {dictating ? (
+                  <>
+                    <Square className="h-3 w-3 fill-current" />
+                    Đang nghe…
+                  </>
+                ) : (
+                  <>
+                    <Mic className="h-3 w-3" />
+                    Nói thành chữ
+                  </>
+                )}
+              </button>
+            </div>
             <textarea
               rows={2}
               value={caption}
               onChange={(e) => setCaption(e.target.value)}
-              placeholder="Chuyện gì vừa diễn ra ở đây…"
+              placeholder="Chuyện gì vừa diễn ra ở đây… (hoặc bấm Nói thành chữ)"
               className="mt-1 w-full resize-none rounded-xl border border-[var(--line-soft)] bg-[var(--paper-bg)] px-3 py-2 text-sm focus:border-[var(--accent-pine)] focus:outline-none"
             />
+            {voiceError && <p className="mt-1 text-xs text-[var(--danger)]">{voiceError}</p>}
           </div>
 
           <div className="grid grid-cols-2 gap-2.5">

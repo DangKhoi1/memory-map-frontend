@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import {
   ChevronLeft,
   ChevronRight,
+  Headphones,
   MapPin,
   Pause,
   Play,
@@ -13,6 +14,12 @@ import {
 } from "lucide-react";
 import { formatDateDDMMYY, type MemoryPhoto } from "@/lib/db";
 import { ambientPlayer } from "@/lib/ambientAudio";
+import {
+  buildSlideNarrationText,
+  isSpeechSynthesisSupported,
+  speakVietnamese,
+  stopSpeaking,
+} from "@/lib/speechReader";
 
 interface StoryPlayerProps {
   tripTitle: string;
@@ -33,8 +40,21 @@ export function StoryPlayer({
 }: StoryPlayerProps) {
   const [isPlaying, setIsPlaying] = useState(true);
   const [musicOn, setMusicOn] = useState(true);
+  const [narrationOn, setNarrationOn] = useState(false);
 
   const current = slides[currentIndex];
+
+  useEffect(() => {
+    if (!narrationOn || !current) {
+      stopSpeaking();
+      return;
+    }
+    const text = buildSlideNarrationText(current);
+    speakVietnamese(text);
+    return () => {
+      stopSpeaking();
+    };
+  }, [narrationOn, current]);
 
   useEffect(() => {
     if (musicOn) {
@@ -114,6 +134,21 @@ export function StoryPlayer({
             </p>
           </div>
           <div className="flex items-center gap-1.5">
+            {isSpeechSynthesisSupported() && (
+              <button
+                type="button"
+                onClick={() => setNarrationOn((n) => !n)}
+                className={`flex h-8 w-8 cursor-pointer items-center justify-center rounded-full transition ${
+                  narrationOn
+                    ? "bg-[var(--accent-amber)] text-white"
+                    : "bg-white/10 text-white hover:bg-white/20"
+                }`}
+                title={narrationOn ? "Tắt đọc to câu chuyện" : "Nghe đọc to câu chuyện"}
+                aria-label={narrationOn ? "Tắt đọc to câu chuyện" : "Nghe đọc to câu chuyện"}
+              >
+                <Headphones className="h-4 w-4" />
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setMusicOn((m) => !m)}
