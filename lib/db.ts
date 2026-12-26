@@ -502,10 +502,63 @@ export async function exportTripBackupPayload(tripId: string): Promise<BackupPay
   };
 }
 
+export function isSafeMediaUrl(url: unknown): url is string {
+  if (typeof url !== "string") return false;
+  const trimmed = url.trim();
+  if (!trimmed) return false;
+  return (
+    trimmed.startsWith("data:image/") ||
+    trimmed.startsWith("data:audio/") ||
+    trimmed.startsWith("blob:") ||
+    trimmed.startsWith("https://") ||
+    trimmed.startsWith("http://") ||
+    (trimmed.startsWith("/") && !trimmed.startsWith("//"))
+  );
+}
+
+function isValidPhotoRecord(value: unknown): value is MemoryPhoto {
+  if (!value || typeof value !== "object") return false;
+  const p = value as Partial<MemoryPhoto>;
+  return (
+    typeof p.id === "string" &&
+    p.id.trim().length > 0 &&
+    typeof p.capturedAtMs === "number" &&
+    Number.isFinite(p.capturedAtMs) &&
+    typeof p.dayKey === "string"
+  );
+}
+
+function isValidTripRecord(value: unknown): value is TripRecord {
+  if (!value || typeof value !== "object") return false;
+  const t = value as Partial<TripRecord>;
+  return (
+    typeof t.id === "string" &&
+    t.id.trim().length > 0 &&
+    typeof t.title === "string" &&
+    typeof t.createdAtMs === "number" &&
+    Number.isFinite(t.createdAtMs)
+  );
+}
+
+function sanitizePhotoMediaUrls(photo: MemoryPhoto): MemoryPhoto {
+  return {
+    ...photo,
+    thumbnailUrl: isSafeMediaUrl(photo.thumbnailUrl) ? photo.thumbnailUrl : null,
+    storyUrl: isSafeMediaUrl(photo.storyUrl) ? photo.storyUrl : null,
+    audioUrl: isSafeMediaUrl(photo.audioUrl) ? photo.audioUrl : null,
+    galleryUrls: Array.isArray(photo.galleryUrls)
+      ? photo.galleryUrls.filter((u) => isSafeMediaUrl(u))
+      : photo.galleryUrls,
+  };
+}
+
 export function validateTripBackupPayload(payload: unknown): payload is BackupPayload {
   if (!payload || typeof payload !== "object") return false;
   const candidate = payload as Partial<BackupPayload>;
-  return Array.isArray(candidate.photos);
+  return (
+    Array.isArray(candidate.photos) &&
+    candidate.photos.every((p) => isValidPhotoRecord(p))
+  );
 }
 
 export function validateFullLibraryBackupPayload(
@@ -516,7 +569,9 @@ export function validateFullLibraryBackupPayload(
   return (
     candidate.kind === "memory-map-full-library" &&
     Array.isArray(candidate.trips) &&
-    Array.isArray(candidate.photos)
+    Array.isArray(candidate.photos) &&
+    candidate.trips.every((t) => isValidTripRecord(t)) &&
+    candidate.photos.every((p) => isValidPhotoRecord(p))
   );
 }
 
@@ -527,23 +582,37 @@ export async function importTripBackupPayload(
   if (!validateTripBackupPayload(payload)) {
     throw new Error("File sao lưu không đúng định dạng.");
   }
+  const safePhotos = payload.photos.map((p) =>
+    sanitizePhotoMediaUrls({ ...p, tripId })
+  );
   await db.transaction("rw", db.photos, db.trips, async () => {
     await db.photos.where("tripId").equals(tripId).delete();
-    if (payload.photos.length > 0) {
-      await db.photos.bulkPut(payload.photos.map((p) => ({ ...p, tripId })));
+    if (safePhotos.length > 0) {
+      await db.photos.bulkPut(safePhotos);
     }
-    if (payload.settings) {
+    if (payload.settings && typeof payload.settings === "object") {
       await db.trips.update(tripId, {
-        title: payload.settings.tripTitle,
-        homeLat: payload.settings.homeLat,
-        homeLng: payload.settings.homeLng,
-        privacyBlurEnabled: payload.settings.privacyBlurEnabled,
-        blurRadiusKm: payload.settings.blurRadiusKm,
+        title: typeof payload.settings.tripTitle === "string" ? payload.settings.tripTitle : "Hành trình",
+        homeLat: typeof payload.settings.homeLat === "number" ? payload.settings.homeLat : null,
+        homeLng: typeof payload.settings.homeLng === "number" ? payload.settings.homeLng : null,
+        privacyBlurEnabled: Boolean(payload.settings.privacyBlurEnabled),
+        blurRadiusKm:
+          typeof payload.settings.blurRadiusKm === "number" && payload.settings.blurRadiusKm > 0
+            ? payload.settings.blurRadiusKm
+            : 1,
         updatedAtMs: Date.now(),
       });
     }
   });
-  return payload.photos.length;
+  return safePhotos.length;
+}
+
+export interface BackupTimeCapsule {
+  id: string;
+  title: string;
+  message: string;
+  unlockDateIso: string;
+  createdAtMs: number;
 }
 
 export interface FullLibraryBackupPayload {
@@ -552,6 +621,7 @@ export interface FullLibraryBackupPayload {
   exportedAt: string;
   trips: TripRecord[];
   photos: MemoryPhoto[];
+  timeCapsules?: BackupTimeCapsule[];
 }
 
 export async function exportFullLibraryBackup(): Promise<FullLibraryBackupPayload> {
@@ -575,17 +645,19 @@ export async function importFullLibraryBackup(
     throw new Error("File sao lưu toàn bộ thư viện không đúng định dạng.");
   }
 
+  const safePhotos = payload.photos.map((p) => sanitizePhotoMediaUrls(p));
+
   await db.transaction("rw", db.trips, db.photos, async () => {
     if (payload.trips.length > 0) {
       await db.trips.bulkPut(payload.trips);
     }
-    if (payload.photos.length > 0) {
-      await db.photos.bulkPut(payload.photos);
+    if (safePhotos.length > 0) {
+      await db.photos.bulkPut(safePhotos);
     }
   });
 
   return {
     tripCount: payload.trips.length,
-    photoCount: payload.photos.length,
+    photoCount: safePhotos.length,
   };
 }

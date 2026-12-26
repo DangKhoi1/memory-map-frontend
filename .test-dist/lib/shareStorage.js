@@ -6,6 +6,8 @@ exports.saveShareHistoryItem = saveShareHistoryItem;
 exports.removeShareHistoryItem = removeShareHistoryItem;
 exports.revokeShareLink = revokeShareLink;
 exports.prepareShareablePhotos = prepareShareablePhotos;
+exports.stripExifAndResizeDataUrl = stripExifAndResizeDataUrl;
+exports.prepareShareablePhotosAsync = prepareShareablePhotosAsync;
 const tripAutomation_1 = require("./tripAutomation");
 const LOCAL_SHARE_PREFIX = "memory-map-shared::";
 const SHARE_HISTORY_KEY = "memory-map-share-history";
@@ -53,7 +55,7 @@ async function revokeShareLink(slug) {
 /**
  * Lọc dữ liệu ảnh trước khi xem trước hoặc tải lên link chia sẻ:
  * - Xóa bỏ hoàn toàn thông tin thiết bị/EXIF thô (camera, fileName gốc).
- * - Nếu bật privacyBlurEnabled: ẩn tọa độ các điểm nằm trong bán kính quanh nhà.
+ * - Nếu bật privacyBlurEnabled: ẩn tọa độ và tên tỉnh/địa điểm các điểm nằm trong bán kính quanh nhà.
  */
 function prepareShareablePhotos(photos, settings) {
     const active = photos.filter((p) => !p.isDuplicate);
@@ -66,13 +68,61 @@ function prepareShareablePhotos(photos, settings) {
             placeName: hiddenNearHome ? "Khu vực riêng tư" : p.placeName,
             dayKey: p.dayKey,
             groupName: p.groupName,
-            provinceNew: p.provinceNew ?? null,
-            provinceOld: p.provinceOld ?? null,
+            provinceNew: hiddenNearHome ? null : (p.provinceNew ?? null),
+            provinceOld: hiddenNearHome ? null : (p.provinceOld ?? null),
             latitude: hiddenNearHome ? null : p.latitude,
             longitude: hiddenNearHome ? null : p.longitude,
             imageDataUrl: p.storyUrl ?? p.thumbnailUrl ?? null,
         };
     });
+}
+/**
+ * Vẽ lại ảnh qua Canvas để đảm bảo xóa sạch 100% metadata EXIF/GPS nhúng trong bytes
+ * và thu gọn cạnh dài tối đa `maxSize` (mặc định 1920px).
+ */
+async function stripExifAndResizeDataUrl(src, maxSize = 1920, quality = 0.84) {
+    if (!src)
+        return null;
+    if (typeof document === "undefined" ||
+        typeof Image === "undefined" ||
+        !(src.startsWith("data:image/") || src.startsWith("blob:"))) {
+        return src.startsWith("https://") || src.startsWith("/") ? src : null;
+    }
+    try {
+        const img = await new Promise((resolve, reject) => {
+            const el = new Image();
+            el.onload = () => resolve(el);
+            el.onerror = () => reject(new Error("image_decode_failed"));
+            el.src = src;
+        });
+        const w = img.naturalWidth || img.width;
+        const h = img.naturalHeight || img.height;
+        if (w <= 0 || h <= 0)
+            return null;
+        const scale = Math.min(1, maxSize / Math.max(w, h));
+        const width = Math.max(1, Math.round(w * scale));
+        const height = Math.max(1, Math.round(h * scale));
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        if (!ctx)
+            return null;
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = "high";
+        ctx.drawImage(img, 0, 0, width, height);
+        return canvas.toDataURL("image/jpeg", quality);
+    }
+    catch {
+        return null;
+    }
+}
+async function prepareShareablePhotosAsync(photos, settings) {
+    const base = prepareShareablePhotos(photos, settings);
+    return Promise.all(base.map(async (item) => ({
+        ...item,
+        imageDataUrl: await stripExifAndResizeDataUrl(item.imageDataUrl, 1920, 0.84),
+    })));
 }
 function getSupabaseConfig() {
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
@@ -95,7 +145,6 @@ exports.supabaseShareProviderPlaceholder = {
                     apikey: cfg.anonKey,
                     Authorization: `Bearer ${cfg.anonKey}`,
                     "Content-Type": "application/json",
-                    Prefer: "resolution=merge-duplicates",
                 },
                 body: JSON.stringify({
                     slug: manifest.slug,

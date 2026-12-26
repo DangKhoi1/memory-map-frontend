@@ -60,7 +60,7 @@ export function TimeCapsuleView() {
   const todayIso = useSyncExternalStore(
     subscribeCapsules,
     getTodayIsoSnapshot,
-    () => "2026-12-17"
+    () => ""
   );
   const [title, setTitle] = useState("");
   const [message, setMessage] = useState("");
@@ -87,7 +87,7 @@ export function TimeCapsuleView() {
 
   return (
     <div className="journal-backdrop min-h-dvh text-[var(--ink-primary)]">
-      <header className="ios-safe-top sticky top-0 z-20 border-b border-[var(--line-soft)] bg-[var(--paper-card)] px-4 pb-3 sm:px-6">
+      <header className="ios-safe-top sticky top-0 z-[35] border-b border-[var(--line-soft)] bg-[var(--paper-card)] px-4 pb-3 sm:px-6">
         <div className="mx-auto flex max-w-3xl items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <Link
@@ -171,7 +171,7 @@ export function TimeCapsuleView() {
             </div>
           ) : (
             capsules.map((cap) => {
-              const unlocked = cap.unlockDateIso <= todayIso;
+              const unlocked = Boolean(todayIso) && cap.unlockDateIso <= todayIso;
               return (
                 <article
                   key={cap.id}

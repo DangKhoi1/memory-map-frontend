@@ -70,6 +70,7 @@ interface JourneyMapProps {
   onSetCoverPhoto?: (photoId: string, galleryIndex: number) => void;
   onUpdateWeather?: (photoId: string, weatherLabel: string) => void;
   onUpdateAudio?: (photoId: string, audioUrl: string | null) => void;
+  allowAddPhotos?: boolean;
 }
 
 const ROUTE_SOURCE_ID = "journey-route-source";
@@ -184,6 +185,7 @@ export function JourneyMap({
   onSetCoverPhoto,
   onUpdateWeather,
   onUpdateAudio,
+  allowAddPhotos = true,
 }: JourneyMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const attachPhotoInputRef = useRef<HTMLInputElement>(null);
@@ -214,6 +216,7 @@ export function JourneyMap({
   const [recordingForId, setRecordingForId] = useState<string | null>(null);
   const [voiceError, setVoiceError] = useState<string | null>(null);
   const voiceSessionRef = useRef<VoiceRecorderSession | null>(null);
+  const voiceCancelledRef = useRef(false);
   const [compareSplit, setCompareSplit] = useState(50);
   const [zoomView, setZoomView] = useState<{
     key: string;
@@ -534,6 +537,33 @@ export function JourneyMap({
     syncOverlayLayers(map);
   }, [homeLocation, privacyBlurEnabled, blurRadiusKm, syncOverlayLayers]);
 
+  // Dừng ghi âm an toàn khi đóng modal, đổi ảnh hoặc unmount component
+  useEffect(() => {
+    const isActiveMatch =
+      recordingForId !== null &&
+      detailOpenForId === recordingForId &&
+      activePhotoId === recordingForId;
+    if (recordingForId !== null && !isActiveMatch && voiceSessionRef.current) {
+      voiceCancelledRef.current = true;
+      const session = voiceSessionRef.current;
+      voiceSessionRef.current = null;
+      void session.stop().finally(() => {
+        setRecordingForId(null);
+      });
+    }
+  }, [activePhotoId, detailOpenForId, recordingForId]);
+
+  useEffect(() => {
+    return () => {
+      if (voiceSessionRef.current) {
+        voiceCancelledRef.current = true;
+        const session = voiceSessionRef.current;
+        voiceSessionRef.current = null;
+        void session.stop();
+      }
+    };
+  }, []);
+
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -549,11 +579,26 @@ export function JourneyMap({
       syncOverlayLayers(map);
     }
 
-    markersRef.current.forEach((marker) => marker.remove());
-    markersRef.current.clear();
+    const nextIds = new Set(geoPhotos.map((p) => p.id));
+    for (const [id, marker] of markersRef.current.entries()) {
+      if (!nextIds.has(id)) {
+        marker.remove();
+        markersRef.current.delete(id);
+      }
+    }
 
     geoPhotos.forEach((photo, idx) => {
       const isActive = photo.id === activePhotoId;
+      const existing = markersRef.current.get(photo.id);
+      if (existing) {
+        const el = existing.getElement();
+        el.className = isActive ? "memory-marker is-active" : "memory-marker";
+        el.title = `${idx + 1}. ${photo.placeName || photo.fileName}`;
+        el.dataset.category = photo.category ?? "travel";
+        existing.setLngLat([photo.longitude, photo.latitude]);
+        return;
+      }
+
       const el = document.createElement("button");
       el.type = "button";
       el.title = `${idx + 1}. ${photo.placeName || photo.fileName}`;
@@ -572,7 +617,7 @@ export function JourneyMap({
       el.addEventListener("click", (ev) => {
         if (pinModeRef.current) return;
         ev.stopPropagation();
-        onSelectRef.current(isActive ? null : photo.id);
+        onSelectRef.current(activePhotoIdRef.current === photo.id ? null : photo.id);
       });
 
       const marker = new maplibregl.Marker({ element: el })
@@ -1058,15 +1103,17 @@ export function JourneyMap({
               }}
             />
 
-            <button
-              type="button"
-              onClick={() => attachPhotoInputRef.current?.click()}
-              className="absolute top-2 left-2 z-20 inline-flex cursor-pointer items-center gap-1 rounded-full bg-[var(--cinema-toast)] px-2.5 py-1.5 text-xs font-semibold text-[var(--on-accent)] opacity-90 hover:opacity-100 sm:px-2 sm:py-1 sm:text-[10px]"
-              title="Thêm ảnh cho địa điểm này"
-            >
-              <ImagePlus className="h-3 w-3" />
-              Ảnh
-            </button>
+            {allowAddPhotos && (
+              <button
+                type="button"
+                onClick={() => attachPhotoInputRef.current?.click()}
+                className="absolute top-2 left-2 z-20 inline-flex cursor-pointer items-center gap-1 rounded-full bg-[var(--cinema-toast)] px-2.5 py-1.5 text-xs font-semibold text-[var(--on-accent)] opacity-90 hover:opacity-100 sm:px-2 sm:py-1 sm:text-[10px]"
+                title="Thêm ảnh cho địa điểm này"
+              >
+                <ImagePlus className="h-3 w-3" />
+                Ảnh
+              </button>
+            )}
 
             <button
               type="button"
@@ -1133,7 +1180,7 @@ export function JourneyMap({
                   </>
                 )}
               </div>
-            ) : (
+            ) : allowAddPhotos ? (
               <button
                 type="button"
                 onClick={() => attachPhotoInputRef.current?.click()}
@@ -1142,7 +1189,7 @@ export function JourneyMap({
                 <ImagePlus className="h-5 w-5 text-[var(--accent-pine)]" />
                 <span>Thêm ảnh cho điểm này</span>
               </button>
-            )}
+            ) : null}
 
             <div className="p-2.5">
               {activePhoto.placeName && (
@@ -1471,16 +1518,18 @@ export function JourneyMap({
                   <Download className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                   Lưu ảnh
                 </button>
-                <button
-                  type="button"
-                  onClick={() => attachPhotoInputRef.current?.click()}
-                  aria-label="Thêm nhiều ảnh cho điểm này"
-                  title="Thêm nhiều ảnh cho điểm này"
-                  className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full bg-[var(--cinema-toast)] px-3.5 text-sm font-semibold text-[var(--on-accent)] opacity-90 hover:opacity-100 sm:h-8 sm:px-3 sm:text-xs"
-                >
-                  <ImagePlus className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
-                  Thêm ảnh
-                </button>
+                {allowAddPhotos && (
+                  <button
+                    type="button"
+                    onClick={() => attachPhotoInputRef.current?.click()}
+                    aria-label="Thêm nhiều ảnh cho điểm này"
+                    title="Thêm nhiều ảnh cho điểm này"
+                    className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full bg-[var(--cinema-toast)] px-3.5 text-sm font-semibold text-[var(--on-accent)] opacity-90 hover:opacity-100 sm:h-8 sm:px-3 sm:text-xs"
+                  >
+                    <ImagePlus className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
+                    Thêm ảnh
+                  </button>
+                )}
                 {activeGallery.length > 1 && safeGalleryIdx > 0 && onSetCoverPhoto && (
                   <button
                     type="button"
@@ -1657,16 +1706,26 @@ export function JourneyMap({
                       onClick={() => {
                         setVoiceError(null);
                         if (recordingForId === activePhoto.id && voiceSessionRef.current) {
+                          voiceCancelledRef.current = false;
+                          const targetPhotoId = activePhoto.id;
                           void voiceSessionRef.current.stop().then((dataUrl) => {
                             voiceSessionRef.current = null;
                             setRecordingForId(null);
-                            if (dataUrl) onUpdateAudio(activePhoto.id, dataUrl);
+                            if (dataUrl && !voiceCancelledRef.current) {
+                              onUpdateAudio(targetPhotoId, dataUrl);
+                            }
                           });
                         } else {
+                          voiceCancelledRef.current = false;
+                          const targetPhotoId = activePhoto.id;
                           void startVoiceRecording(30_000)
                             .then((session) => {
+                              if (voiceCancelledRef.current) {
+                                void session.stop();
+                                return;
+                              }
                               voiceSessionRef.current = session;
-                              setRecordingForId(activePhoto.id);
+                              setRecordingForId(targetPhotoId);
                             })
                             .catch(() => {
                               setVoiceError("Không mở được micro để ghi âm.");

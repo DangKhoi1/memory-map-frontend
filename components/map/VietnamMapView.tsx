@@ -208,7 +208,7 @@ export function VietnamMapView() {
 
   return (
     <div className="flex h-[calc(100dvh-72px-env(safe-area-inset-bottom,0px))] flex-col overflow-hidden bg-[var(--paper-bg)] text-[var(--ink-primary)] lg:h-dvh">
-      <header className="ios-safe-top sticky top-0 z-20 flex shrink-0 items-center justify-between gap-2 border-b border-[var(--line-soft)] bg-[var(--paper-card)] px-3 pb-2.5 sm:px-5">
+      <header className="ios-safe-top sticky top-0 z-[35] flex shrink-0 items-center justify-between gap-2 border-b border-[var(--line-soft)] bg-[var(--paper-card)] px-3 pb-2.5 sm:px-5">
         <div className="flex min-w-0 items-center gap-2.5">
           <Link
             href="/explore"
@@ -282,51 +282,55 @@ export function VietnamMapView() {
                 return (
                   <div
                     key={province.nameNew}
-                    onClick={() => {
-                      setSelectedName(province.nameNew);
-                      mapRef.current?.flyTo({
-                        center: [province.lng, province.lat],
-                        zoom: 8.5,
-                        duration: 600,
-                      });
-                    }}
-                    className={`cursor-pointer rounded-xl border p-2.5 transition-colors ${
+                    className={`rounded-xl border p-2.5 transition-colors ${
                       isSelected
                         ? "border-[var(--accent-pine)] bg-[var(--paper-bg)]"
                         : "border-[var(--line-soft)] bg-[var(--paper-card)] hover:bg-[var(--paper-bg)]"
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 text-xs font-bold">
-                        {isVisited ? (
-                          <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[var(--accent-pine)]" />
-                        ) : (
-                          <MapPin className="h-3.5 w-3.5 shrink-0 text-[var(--ink-muted)]" />
-                        )}
-                        {province.nameNew}
-                      </span>
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-[10px] font-semibold tabular-nums ${
-                          isVisited
-                            ? "bg-[var(--accent-pine-bg)] text-[var(--accent-pine)]"
-                            : "bg-[var(--paper-muted)] text-[var(--ink-muted)]"
-                        }`}
-                      >
-                        {isVisited ? `${photoCount} điểm` : "Chưa đi"}
-                      </span>
-                    </div>
-                    {province.nameOld !== province.nameNew && (
-                      <p className="mt-0.5 text-[11px] text-[var(--ink-muted)]">
-                        Trước sáp nhập: {province.nameOld}
-                      </p>
-                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedName(province.nameNew);
+                        mapRef.current?.flyTo({
+                          center: [province.lng, province.lat],
+                          zoom: 8.5,
+                          duration: 600,
+                        });
+                      }}
+                      className="w-full cursor-pointer rounded-lg text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-pine)]"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-bold">
+                          {isVisited ? (
+                            <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[var(--accent-pine)]" />
+                          ) : (
+                            <MapPin className="h-3.5 w-3.5 shrink-0 text-[var(--ink-muted)]" />
+                          )}
+                          {province.nameNew}
+                        </span>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-semibold tabular-nums ${
+                            isVisited
+                              ? "bg-[var(--accent-pine-bg)] text-[var(--accent-pine)]"
+                              : "bg-[var(--paper-muted)] text-[var(--ink-muted)]"
+                          }`}
+                        >
+                          {isVisited ? `${photoCount} điểm` : "Chưa đi"}
+                        </span>
+                      </div>
+                      {province.nameOld !== province.nameNew && (
+                        <p className="mt-0.5 text-[11px] text-[var(--ink-muted)]">
+                          Trước sáp nhập: {province.nameOld}
+                        </p>
+                      )}
+                    </button>
                     {isSelected && trips.length > 0 && (
                       <div className="mt-2 flex flex-wrap gap-1.5 border-t border-[var(--line-soft)] pt-2">
                         {trips.map((t) => (
                           <Link
                             key={t.id}
                             href={`/trips/${t.id}`}
-                            onClick={(e) => e.stopPropagation()}
                             className="rounded-lg bg-[var(--accent-pine)] px-2.5 py-1 text-[11px] font-semibold text-[var(--on-accent)] hover:opacity-90"
                           >
                             {t.title}

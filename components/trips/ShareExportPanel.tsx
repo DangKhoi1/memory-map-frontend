@@ -31,6 +31,7 @@ import {
 } from "@/lib/exportMedia";
 import {
   prepareShareablePhotos,
+  prepareShareablePhotosAsync,
   revokeShareLink,
   saveShareHistoryItem,
   supabaseShareProviderPlaceholder,
@@ -158,12 +159,13 @@ export function ShareExportPanel({
     }
     setPublishingShare(true);
     try {
-      const slug = `${tripId}-${Date.now().toString(36)}`;
+      const slug = `${tripId}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+      const safePhotos = await prepareShareablePhotosAsync(photos, settings);
       const result = await supabaseShareProviderPlaceholder.publishTrip({
         slug,
         title: settings.tripTitle,
         createdAtMs: Date.now(),
-        photos: prepareShareablePhotos(photos, settings),
+        photos: safePhotos,
       });
       const fullUrl =
         typeof window !== "undefined"

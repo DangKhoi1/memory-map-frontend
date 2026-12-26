@@ -60,7 +60,10 @@ function getShareLinksSnapshot(): ShareHistoryItem[] {
     const raw = window.localStorage.getItem("memory-map-share-history");
     if (raw === cachedShareLinksRaw) return cachedShareLinksList;
     cachedShareLinksRaw = raw;
-    cachedShareLinksList = raw ? (JSON.parse(raw) as ShareHistoryItem[]) : EMPTY_SHARE_LINKS;
+    const parsed: unknown = raw ? JSON.parse(raw) : EMPTY_SHARE_LINKS;
+    cachedShareLinksList = Array.isArray(parsed)
+      ? (parsed as ShareHistoryItem[])
+      : EMPTY_SHARE_LINKS;
     return cachedShareLinksList;
   } catch {
     return EMPTY_SHARE_LINKS;
@@ -134,6 +137,15 @@ export function SettingsView() {
     setBackupBusy(true);
     try {
       const payload = await exportFullLibraryBackup();
+      try {
+        const rawCapsules = window.localStorage.getItem("memory-map-time-capsules");
+        const parsedCapsules: unknown = rawCapsules ? JSON.parse(rawCapsules) : null;
+        if (Array.isArray(parsedCapsules) && parsedCapsules.length > 0) {
+          payload.timeCapsules = parsedCapsules;
+        }
+      } catch {
+        // ignore invalid localStorage capsules
+      }
       const blob = new Blob([JSON.stringify(payload)], { type: "application/json" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -164,6 +176,17 @@ export function SettingsView() {
       const text = await file.text();
       const parsed = JSON.parse(text) as FullLibraryBackupPayload;
       const result = await importFullLibraryBackup(parsed);
+      if (Array.isArray(parsed.timeCapsules) && parsed.timeCapsules.length > 0) {
+        try {
+          window.localStorage.setItem(
+            "memory-map-time-capsules",
+            JSON.stringify(parsed.timeCapsules)
+          );
+          window.dispatchEvent(new Event("memory-map-capsules-change"));
+        } catch {
+          // ignore storage quota errors
+        }
+      }
       setMessage(
         `Đã khôi phục ${result.tripCount} hành trình và ${result.photoCount} mục/ảnh vào trình duyệt.`
       );
@@ -203,7 +226,7 @@ export function SettingsView() {
 
   return (
     <div className="journal-backdrop min-h-dvh text-[var(--ink-primary)]">
-      <header className="ios-safe-top sticky top-0 z-20 border-b border-[var(--line-soft)] bg-[var(--paper-card)] px-4 pb-3.5 sm:px-6">
+      <header className="ios-safe-top sticky top-0 z-[35] border-b border-[var(--line-soft)] bg-[var(--paper-card)] px-4 pb-3.5 sm:px-6">
         <div className="mx-auto flex max-w-2xl items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <Link
@@ -300,7 +323,10 @@ export function SettingsView() {
           </div>
         </section>
 
-        <section className="rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] p-4">
+        <section
+          id="quyen-rieng-tu"
+          className="rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] p-4"
+        >
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-sm font-bold">
               <ShieldCheck className="h-4 w-4 text-[var(--accent-pine)]" />
@@ -333,7 +359,10 @@ export function SettingsView() {
           </div>
         </section>
 
-        <section className="rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] p-4">
+        <section
+          id="du-lieu"
+          className="rounded-2xl border border-[var(--line-soft)] bg-[var(--paper-card)] p-4"
+        >
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-sm font-bold">
               <HardDrive className="h-4 w-4 text-[var(--accent-pine)]" />

@@ -114,7 +114,7 @@ export function GlobalMapView() {
         continue;
       const day = formatDateDDMMYY(p.capturedAtMs) || p.dayKey;
       if (dayFilter !== "all" && day !== dayFilter) continue;
-      groups.add((p.groupName || "Chung").trim());
+      groups.add((p.groupName?.trim() || "Chuyến đi chính"));
     }
     return Array.from(groups).sort((a, b) => a.localeCompare(b, "vi"));
   }, [allPhotos, tripFilter, yearFilter, dayFilter]);
@@ -131,7 +131,7 @@ export function GlobalMapView() {
       if (dayFilter !== "all" && day !== dayFilter) {
         return false;
       }
-      const group = (p.groupName || "Chung").trim();
+      const group = p.groupName?.trim() || "Chuyến đi chính";
       if (groupFilter !== "all" && group !== groupFilter) {
         return false;
       }
@@ -189,7 +189,7 @@ export function GlobalMapView() {
   return (
     <AppShell fullHeight>
       <div className="flex h-[calc(100dvh-72px-env(safe-area-inset-bottom,0px))] flex-col overflow-hidden bg-[var(--paper-bg)] text-[var(--ink-primary)] lg:h-dvh">
-        <header className="ios-safe-top sticky top-0 z-20 shrink-0 border-b border-[var(--line-soft)] bg-[var(--paper-card)] px-4 pb-3 sm:px-6">
+        <header className="ios-safe-top sticky top-0 z-[35] shrink-0 border-b border-[var(--line-soft)] bg-[var(--paper-card)] px-4 pb-3 sm:px-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h1 className="text-base font-bold leading-tight sm:text-lg">Bản đồ ký ức</h1>
@@ -284,7 +284,7 @@ export function GlobalMapView() {
           </div>
         </header>
 
-        <main className="relative min-h-0 flex-1">
+        <main className="relative z-0 min-h-0 flex-1 isolate">
           {!loaded ? (
             <div className="flex h-full items-center justify-center text-sm text-[var(--ink-muted)]">
               Đang tải bản đồ ký ức…
@@ -383,7 +383,7 @@ export function GlobalMapView() {
                             {photo.placeName || photo.caption || photo.fileName}
                           </p>
                           <p className="truncate text-[11px] text-[var(--ink-muted)] tabular-nums">
-                            {formatDateDDMMYY(photo.capturedAtMs)} · {photo.groupName || "Chung"}
+                            {formatDateDDMMYY(photo.capturedAtMs)} · {photo.groupName?.trim() || "Chuyến đi chính"}
                           </p>
                         </div>
                       </button>
@@ -418,6 +418,7 @@ export function GlobalMapView() {
                       void updatePhotoFields(photoId, { groupName }).then(loadData);
                     }}
                     onAddPhotosToPlace={() => {}}
+                    allowAddPhotos={false}
                     onUpdateWeather={(photoId, weatherLabel) => {
                       void updatePhotoFields(photoId, { weatherLabel }).then(loadData);
                     }}

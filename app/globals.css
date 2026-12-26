@@ -53,7 +53,7 @@
     --ink-secondary: #cbd5e1;
     --ink-muted: #94a3b8;
     --line-soft: #263147;
-    --accent-pine: #38bdf8;
+    --accent-pine: #0369a1;
     --accent-amber: #f59e0b;
     --accent-amber-bg: rgba(245, 158, 11, 0.16);
     --accent-pine-bg: rgba(56, 189, 248, 0.16);
@@ -80,7 +80,7 @@
   --ink-secondary: #cbd5e1;
   --ink-muted: #94a3b8;
   --line-soft: #263147;
-  --accent-pine: #38bdf8;
+  --accent-pine: #0369a1;
   --accent-amber: #f59e0b;
   --accent-amber-bg: rgba(245, 158, 11, 0.16);
   --accent-pine-bg: rgba(56, 189, 248, 0.16);
@@ -400,7 +400,7 @@ body {
 }
 
 .page-transition {
-  animation: page-enter 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: page-enter 220ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 .ui-pop-in {

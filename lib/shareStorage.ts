@@ -86,7 +86,7 @@ export async function revokeShareLink(slug: string): Promise<void> {
 /**
  * Lọc dữ liệu ảnh trước khi xem trước hoặc tải lên link chia sẻ:
  * - Xóa bỏ hoàn toàn thông tin thiết bị/EXIF thô (camera, fileName gốc).
- * - Nếu bật privacyBlurEnabled: ẩn tọa độ các điểm nằm trong bán kính quanh nhà.
+ * - Nếu bật privacyBlurEnabled: ẩn tọa độ và tên tỉnh/địa điểm các điểm nằm trong bán kính quanh nhà.
  */
 export function prepareShareablePhotos(
   photos: MemoryPhoto[],
@@ -104,13 +104,71 @@ export function prepareShareablePhotos(
       placeName: hiddenNearHome ? "Khu vực riêng tư" : p.placeName,
       dayKey: p.dayKey,
       groupName: p.groupName,
-      provinceNew: p.provinceNew ?? null,
-      provinceOld: p.provinceOld ?? null,
+      provinceNew: hiddenNearHome ? null : (p.provinceNew ?? null),
+      provinceOld: hiddenNearHome ? null : (p.provinceOld ?? null),
       latitude: hiddenNearHome ? null : p.latitude,
       longitude: hiddenNearHome ? null : p.longitude,
       imageDataUrl: p.storyUrl ?? p.thumbnailUrl ?? null,
     };
   });
+}
+
+/**
+ * Vẽ lại ảnh qua Canvas để đảm bảo xóa sạch 100% metadata EXIF/GPS nhúng trong bytes
+ * và thu gọn cạnh dài tối đa `maxSize` (mặc định 1920px).
+ */
+export async function stripExifAndResizeDataUrl(
+  src: string | null,
+  maxSize = 1920,
+  quality = 0.84
+): Promise<string | null> {
+  if (!src) return null;
+  if (
+    typeof document === "undefined" ||
+    typeof Image === "undefined" ||
+    !(src.startsWith("data:image/") || src.startsWith("blob:"))
+  ) {
+    return src.startsWith("https://") || src.startsWith("/") ? src : null;
+  }
+
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error("image_decode_failed"));
+      el.src = src;
+    });
+    const w = img.naturalWidth || img.width;
+    const h = img.naturalHeight || img.height;
+    if (w <= 0 || h <= 0) return null;
+    const scale = Math.min(1, maxSize / Math.max(w, h));
+    const width = Math.max(1, Math.round(w * scale));
+    const height = Math.max(1, Math.round(h * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(img, 0, 0, width, height);
+    return canvas.toDataURL("image/jpeg", quality);
+  } catch {
+    return null;
+  }
+}
+
+export async function prepareShareablePhotosAsync(
+  photos: MemoryPhoto[],
+  settings: TripSettings
+): Promise<ShareablePhotoPayload[]> {
+  const base = prepareShareablePhotos(photos, settings);
+  return Promise.all(
+    base.map(async (item) => ({
+      ...item,
+      imageDataUrl: await stripExifAndResizeDataUrl(item.imageDataUrl, 1920, 0.84),
+    }))
+  );
 }
 
 function getSupabaseConfig(): { url: string; anonKey: string } | null {
@@ -134,7 +192,6 @@ export const supabaseShareProviderPlaceholder: ShareStorageProvider = {
           apikey: cfg.anonKey,
           Authorization: `Bearer ${cfg.anonKey}`,
           "Content-Type": "application/json",
-          Prefer: "resolution=merge-duplicates",
         },
         body: JSON.stringify({
           slug: manifest.slug,

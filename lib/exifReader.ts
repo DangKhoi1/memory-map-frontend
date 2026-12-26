@@ -15,7 +15,10 @@ const EXIF_PICK_TAGS = [
   "Orientation",
 ];
 
-const MAX_ORIGINAL_BYTES = 25 * 1024 * 1024;
+const STORY_MAX_DIMENSION = 1920;
+const STORY_JPEG_QUALITY = 0.86;
+const THUMB_MAX_DIMENSION = 480;
+const THUMB_JPEG_QUALITY = 0.82;
 
 function isHeicFile(file: File): boolean {
   const name = file.name.toLowerCase();
@@ -24,19 +27,6 @@ function isHeicFile(file: File): boolean {
     name.endsWith(".heif") ||
     file.type === "image/heic" ||
     file.type === "image/heif"
-  );
-}
-
-function isStandardWebImage(file: File): boolean {
-  if (isHeicFile(file)) return false;
-  const name = file.name.toLowerCase();
-  return (
-    file.type === "image/jpeg" ||
-    file.type === "image/jpg" ||
-    file.type === "image/png" ||
-    file.type === "image/webp" ||
-    file.type === "image/gif" ||
-    /\.(jpe?g|png|webp|gif)$/i.test(name)
   );
 }
 
@@ -94,14 +84,12 @@ async function loadDrawableSource(
 async function createScaledDataUrls(
   file: File
 ): Promise<{ thumbnailUrl: string | null; storyUrl: string | null }> {
-  const keepOriginal = isStandardWebImage(file) && file.size <= MAX_ORIGINAL_BYTES;
-  const [originalUrl, loaded] = await Promise.all([
-    keepOriginal ? readFileAsDataUrl(file) : Promise.resolve(null),
-    loadDrawableSource(file),
-  ]);
+  const loaded = await loadDrawableSource(file);
 
   if (!loaded) {
-    return { thumbnailUrl: originalUrl, storyUrl: originalUrl };
+    // Fallback nếu trình duyệt không decode được (ví dụ HEIC trên Chrome desktop)
+    const fallbackUrl = file.size <= 4 * 1024 * 1024 ? await readFileAsDataUrl(file) : null;
+    return { thumbnailUrl: fallbackUrl, storyUrl: fallbackUrl };
   }
 
   try {
@@ -120,12 +108,12 @@ async function createScaledDataUrls(
       return canvas.toDataURL("image/jpeg", quality);
     };
 
-    const thumbnailUrl = renderSize(480, 0.88);
-    const storyUrl =
-      originalUrl ?? renderSize(Math.max(loaded.width, loaded.height), 0.98);
+    // Nén & vẽ lại qua canvas để giảm mạnh dung lượng IndexedDB và xóa sạch EXIF khỏi bản lưu
+    const thumbnailUrl = renderSize(THUMB_MAX_DIMENSION, THUMB_JPEG_QUALITY);
+    const storyUrl = renderSize(STORY_MAX_DIMENSION, STORY_JPEG_QUALITY) ?? thumbnailUrl;
     return { thumbnailUrl, storyUrl };
   } catch {
-    return { thumbnailUrl: originalUrl, storyUrl: originalUrl };
+    return { thumbnailUrl: null, storyUrl: null };
   } finally {
     loaded.cleanup();
   }
@@ -158,7 +146,8 @@ export async function parsePhotoForMemoryMap(
   tripId = "trip-default"
 ): Promise<MemoryPhoto> {
   const heic = isHeicFile(file);
-  const id = `${tripId}::${file.name}-${file.size}-${file.lastModified}`;
+  const uniqueSuffix = Math.random().toString(36).slice(2, 7);
+  const id = `${tripId}::${file.name}-${file.size}-${file.lastModified}-${uniqueSuffix}`;
 
   try {
     const [parsed, scaled] = await Promise.all([
@@ -215,6 +204,7 @@ export async function parsePhotoForMemoryMap(
       capturedAtMs: dateInfo.capturedAtMs,
       capturedAtLabel: dateInfo.capturedAtLabel,
       dayKey: dateInfo.dayKey,
+      groupName: "Chuyến đi chính",
       latitude: null,
       longitude: null,
       camera: null,

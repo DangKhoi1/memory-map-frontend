@@ -5,6 +5,7 @@ import {
   expandPhotosToStorySlides,
   formatDateDDMMYY,
   getGroupKey,
+  isSafeMediaUrl,
   toIsoDate,
   validateFullLibraryBackupPayload,
   validateTripBackupPayload,
@@ -72,12 +73,16 @@ test("prepareShareablePhotos blurs coordinates near home when enabled", () => {
     makePhoto({
       id: "near",
       placeName: "Nhà riêng",
+      provinceNew: "TP. Hồ Chí Minh",
+      provinceOld: "TP. Hồ Chí Minh",
       latitude: 10.7765,
       longitude: 106.7009,
     }),
     makePhoto({
       id: "far",
       placeName: "Đà Lạt",
+      provinceNew: "Lâm Đồng",
+      provinceOld: "Lâm Đồng",
       latitude: 11.9404,
       longitude: 108.4583,
     }),
@@ -94,8 +99,11 @@ test("prepareShareablePhotos blurs coordinates near home when enabled", () => {
   assert.equal(shared[0].latitude, null);
   assert.equal(shared[0].longitude, null);
   assert.equal(shared[0].placeName, "Khu vực riêng tư");
+  assert.equal(shared[0].provinceNew, null);
+  assert.equal(shared[0].provinceOld, null);
   assert.equal(shared[1].latitude, 11.9404);
   assert.equal(shared[1].placeName, "Đà Lạt");
+  assert.equal(shared[1].provinceNew, "Lâm Đồng");
 });
 
 test("date and group helpers format consistently and guard invalid timestamps", () => {
@@ -133,6 +141,7 @@ test("getCaptionSuggestions and describeWmoWeatherCode generate contextual Vietn
 test("validateTripBackupPayload and validateFullLibraryBackupPayload guard malformed JSON", () => {
   assert.equal(validateTripBackupPayload(null), false);
   assert.equal(validateTripBackupPayload({ photos: "not-array" }), false);
+  assert.equal(validateTripBackupPayload({ photos: [{ id: "" }] }), false);
   assert.equal(validateTripBackupPayload({ version: 2, photos: [makePhoto()] }), true);
 
   assert.equal(validateFullLibraryBackupPayload(null), false);
@@ -145,11 +154,29 @@ test("validateTripBackupPayload and validateFullLibraryBackupPayload guard malfo
       version: 3,
       kind: "memory-map-full-library",
       exportedAt: new Date().toISOString(),
+      trips: [{ id: "bad-trip" }],
+      photos: [],
+    }),
+    false
+  );
+  assert.equal(
+    validateFullLibraryBackupPayload({
+      version: 3,
+      kind: "memory-map-full-library",
+      exportedAt: new Date().toISOString(),
       trips: [],
       photos: [makePhoto()],
     }),
     true
   );
+
+  assert.equal(isSafeMediaUrl("data:image/jpeg;base64,abc"), true);
+  assert.equal(isSafeMediaUrl("data:audio/webm;base64,abc"), true);
+  assert.equal(isSafeMediaUrl("https://example.com/photo.jpg"), true);
+  assert.equal(isSafeMediaUrl("/assets/illustrations/default-trip-cover.svg"), true);
+  assert.equal(isSafeMediaUrl("javascript:alert(1)"), false);
+  assert.equal(isSafeMediaUrl("data:text/html,<script>alert(1)</script>"), false);
+  assert.equal(isSafeMediaUrl("//evil.example/x.jpg"), false);
 });
 
 test("getGroupKey isolates identical coordinates in different memory groups on the same day", () => {

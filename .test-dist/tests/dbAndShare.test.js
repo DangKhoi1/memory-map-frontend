@@ -58,12 +58,16 @@ function makePhoto(overrides = {}) {
         makePhoto({
             id: "near",
             placeName: "Nhà riêng",
+            provinceNew: "TP. Hồ Chí Minh",
+            provinceOld: "TP. Hồ Chí Minh",
             latitude: 10.7765,
             longitude: 106.7009,
         }),
         makePhoto({
             id: "far",
             placeName: "Đà Lạt",
+            provinceNew: "Lâm Đồng",
+            provinceOld: "Lâm Đồng",
             latitude: 11.9404,
             longitude: 108.4583,
         }),
@@ -78,8 +82,11 @@ function makePhoto(overrides = {}) {
     strict_1.default.equal(shared[0].latitude, null);
     strict_1.default.equal(shared[0].longitude, null);
     strict_1.default.equal(shared[0].placeName, "Khu vực riêng tư");
+    strict_1.default.equal(shared[0].provinceNew, null);
+    strict_1.default.equal(shared[0].provinceOld, null);
     strict_1.default.equal(shared[1].latitude, 11.9404);
     strict_1.default.equal(shared[1].placeName, "Đà Lạt");
+    strict_1.default.equal(shared[1].provinceNew, "Lâm Đồng");
 });
 (0, node_test_1.default)("date and group helpers format consistently and guard invalid timestamps", () => {
     const ms = new Date(2026, 0, 5, 9, 5).getTime();
@@ -112,6 +119,7 @@ function makePhoto(overrides = {}) {
 (0, node_test_1.default)("validateTripBackupPayload and validateFullLibraryBackupPayload guard malformed JSON", () => {
     strict_1.default.equal((0, db_1.validateTripBackupPayload)(null), false);
     strict_1.default.equal((0, db_1.validateTripBackupPayload)({ photos: "not-array" }), false);
+    strict_1.default.equal((0, db_1.validateTripBackupPayload)({ photos: [{ id: "" }] }), false);
     strict_1.default.equal((0, db_1.validateTripBackupPayload)({ version: 2, photos: [makePhoto()] }), true);
     strict_1.default.equal((0, db_1.validateFullLibraryBackupPayload)(null), false);
     strict_1.default.equal((0, db_1.validateFullLibraryBackupPayload)({ kind: "wrong", trips: [], photos: [] }), false);
@@ -119,9 +127,23 @@ function makePhoto(overrides = {}) {
         version: 3,
         kind: "memory-map-full-library",
         exportedAt: new Date().toISOString(),
+        trips: [{ id: "bad-trip" }],
+        photos: [],
+    }), false);
+    strict_1.default.equal((0, db_1.validateFullLibraryBackupPayload)({
+        version: 3,
+        kind: "memory-map-full-library",
+        exportedAt: new Date().toISOString(),
         trips: [],
         photos: [makePhoto()],
     }), true);
+    strict_1.default.equal((0, db_1.isSafeMediaUrl)("data:image/jpeg;base64,abc"), true);
+    strict_1.default.equal((0, db_1.isSafeMediaUrl)("data:audio/webm;base64,abc"), true);
+    strict_1.default.equal((0, db_1.isSafeMediaUrl)("https://example.com/photo.jpg"), true);
+    strict_1.default.equal((0, db_1.isSafeMediaUrl)("/assets/illustrations/default-trip-cover.svg"), true);
+    strict_1.default.equal((0, db_1.isSafeMediaUrl)("javascript:alert(1)"), false);
+    strict_1.default.equal((0, db_1.isSafeMediaUrl)("data:text/html,<script>alert(1)</script>"), false);
+    strict_1.default.equal((0, db_1.isSafeMediaUrl)("//evil.example/x.jpg"), false);
 });
 (0, node_test_1.default)("getGroupKey isolates identical coordinates in different memory groups on the same day", () => {
     const dayMs = new Date(2026, 2, 14, 10, 0).getTime();
